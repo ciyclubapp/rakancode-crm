@@ -145,6 +145,7 @@ export const stages = pgTable("stages", {
 export const pipelineFields = pgTable("pipeline_fields", {
   brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), key: text("key").notNull(), label: text("label").notNull(),
   type: text("type").notNull(), choices: text("choices").array().notNull(), sensitive: boolean("sensitive").notNull(), position: integer("position").notNull(),
+  aliases: text("aliases").array().notNull(), matchPattern: text("match_pattern"),
 }, (t) => [primaryKey({ columns: [t.pipelineId, t.key] })]);
 export const leadSources = pgTable("lead_sources", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), key: text("key").notNull(), name: text("name").notNull(), kind: text("kind").notNull(),

@@ -178,3 +178,17 @@ describe("working a lead", () => {
     expect(n[0]!.n).toBe(0);
   });
 });
+
+describe("form wordings", () => {
+  it("the licensing form's own labels land in the right fields", async () => {
+    const r = await asCiy((tx) => intakeLead(tx, ciy.brandId, { sourceId: b2bSource, name: "Mei Ling", phone: "0167778888", fields: {
+      preferred_city_or_state: "Ipoh, Perak", how_much_are_you_willing_to_invest: "RM 150k", what_is_your_occupation: "Teacher",
+      city: "Ipoh", poskod: "30000", how_did_you_hear_about_us: "Facebook",
+    } }, system));
+    const f = await asCiy(async (tx) => (await tx.query<{ fields: Record<string, unknown> }>("SELECT fields FROM leads WHERE id = $1", [r.leadId]))[0]!.fields);
+    expect(f).toEqual({
+      preferred_location: "Ipoh, Perak", investment_level: "RM 150k", background: "Teacher", city: "Ipoh", postcode: "30000",
+      extra: { how_did_you_hear_about_us: "Facebook" },
+    });
+  });
+});

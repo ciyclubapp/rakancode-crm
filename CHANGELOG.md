@@ -4,6 +4,7 @@
 
 - Leads data model (migration 0006): pipelines, stages, fields, lead sources with secret links, leads, append-only lead timeline; all behind the brand wall.
 - Every brand gets a first pipeline; migration 0007 gave one to brands created earlier. CIY.Club's licensing, parents and coach pipelines are templates.
+- Website form address: `POST /api/intake/<secret token>` takes JSON (Wix), form posts (Hostinger, HTML) and multipart; answers only accepted or not. Labels in English or Malay are recognised for name, phone, email and country; each pipeline field lists the wordings it catches (migration 0008); anything unrecognised is kept as an extra.
 - Intake rules: phone numbers stored as digits with country code, repeat enquiries merge into the open lead and only fill gaps, routing to the least busy person with the right role.
 
 ## Phase 1 foundation

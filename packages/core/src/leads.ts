@@ -32,7 +32,18 @@ export function normaliseEmail(raw: string | null | undefined): string | null {
 // ---------- pipeline templates ----------
 
 export interface StageTemplate { key: string; name: string; ownerRole?: string; requiredFields?: string[]; outcome?: "open" | "won" | "lost" }
-export interface FieldTemplate { key: string; label: string; type?: "text" | "number" | "date" | "choice" | "file" | "money"; choices?: string[]; sensitive?: boolean }
+export interface FieldTemplate {
+  key: string; label: string; type?: "text" | "number" | "date" | "choice" | "file" | "money"; choices?: string[]; sensitive?: boolean;
+  /** Other form keys that mean this field (exact, lower_snake_case). */
+  aliases?: string[];
+  /** Regular expression tried on form keys no field claims exactly. Fields earlier in the list win. */
+  match?: string;
+}
+
+const ENQUIRY: FieldTemplate = { key: "enquiry", label: "Enquiry message", aliases: ["message", "enquiry_message", "mesej"], match: "message|enquiry|inquiry|comment|question|remark|mesej" };
+const POSTCODE: FieldTemplate = { key: "postcode", label: "Postcode", aliases: ["postal_code", "zip", "poskod"], match: "postcode|postal|zip|poskod" };
+const STATE: FieldTemplate = { key: "state", label: "State", aliases: ["negeri"], match: "^state|negeri" };
+const AREA: FieldTemplate = { key: "area", label: "Area or town", aliases: ["town", "city", "location", "bandar"], match: "^(city|town|area|bandar|location)" };
 export interface PipelineTemplate { key: string; name: string; stages: StageTemplate[]; fields: FieldTemplate[] }
 
 const LOST: StageTemplate = { key: "lost", name: "Not going ahead", outcome: "lost" };
@@ -45,7 +56,7 @@ export const PIPELINE_TEMPLATES: Record<string, PipelineTemplate> = {
       { key: "new", name: "New", ownerRole: "sales" }, { key: "contacted", name: "Contacted", ownerRole: "sales" },
       { key: "qualified", name: "Qualified", ownerRole: "sales" }, { key: "won", name: "Won", outcome: "won" }, LOST,
     ],
-    fields: [{ key: "enquiry", label: "Enquiry message" }],
+    fields: [ENQUIRY],
   },
   /** CIY.Club: people interested in a licence (sublicensees). */
   ciyclub_b2b: {
@@ -59,12 +70,16 @@ export const PIPELINE_TEMPLATES: Record<string, PipelineTemplate> = {
       { key: "signed", name: "Signed", ownerRole: "ops", outcome: "won" }, LOST,
     ],
     fields: [
-      { key: "business_opportunity", label: "Business opportunity of interest" }, { key: "investment_level", label: "Investment level" },
-      { key: "funding_plan", label: "Funding plan" }, { key: "start_timeline", label: "Start timeline" },
-      { key: "background", label: "Background" }, { key: "decision_maker", label: "Decision maker" },
-      { key: "preferred_location", label: "Preferred city or state" }, { key: "reason_for_interest", label: "Reason for interest" },
-      { key: "date_of_birth", label: "Date of birth", type: "date" }, { key: "city", label: "City" }, { key: "state", label: "State" },
-      { key: "postcode", label: "Postcode" },
+      { key: "business_opportunity", label: "Business opportunity of interest", match: "opportunit|peluang" },
+      { key: "investment_level", label: "Investment level", match: "invest|budget|modal|pelabur" },
+      { key: "funding_plan", label: "Funding plan", match: "fund|financ|pembiayaan" },
+      { key: "start_timeline", label: "Start timeline", match: "timeline|when.*start|start.*when|bila" },
+      { key: "background", label: "Background", match: "background|occupation|profession|pekerjaan|latar" },
+      { key: "decision_maker", label: "Decision maker", match: "decision" },
+      { key: "preferred_location", label: "Preferred city or state", aliases: ["preferred_city", "preferred_city_or_state", "preferred_state"], match: "preferred|interested_?location|lokasi" },
+      { key: "reason_for_interest", label: "Reason for interest", match: "reason|why|sebab" },
+      { key: "date_of_birth", label: "Date of birth", type: "date", aliases: ["dob", "birthday"], match: "birth|lahir" },
+      { key: "city", label: "City", aliases: ["town", "bandar"], match: "^(city|town|bandar)" }, STATE, POSTCODE,
       { key: "proposal_file", label: "Proposal (PDF)", type: "file" },
       { key: "proposal_amount", label: "Proposal amount", type: "money", sensitive: true },
     ],
@@ -78,9 +93,12 @@ export const PIPELINE_TEMPLATES: Record<string, PipelineTemplate> = {
       { key: "enrolled", name: "Enrolled", ownerRole: "sales", outcome: "won" }, LOST,
     ],
     fields: [
-      { key: "child_name", label: "Child's name" }, { key: "child_age", label: "Child's age", type: "number" },
-      { key: "interest", label: "Interest" }, { key: "postcode", label: "Postcode" }, { key: "area", label: "Area or town" },
-      { key: "state", label: "State" }, { key: "preferred_day", label: "Preferred day or time" }, { key: "enquiry", label: "Enquiry message" },
+      { key: "child_name", label: "Child's name", aliases: ["nama_anak"], match: "(child|kid|student|anak).*(name|nama)|(name|nama).*(child|kid|student|anak)" },
+      { key: "child_age", label: "Child's age", type: "number", aliases: ["age", "umur"], match: "age|umur" },
+      { key: "interest", label: "Interest", match: "interest|programme|program|minat" },
+      POSTCODE, AREA, STATE,
+      { key: "preferred_day", label: "Preferred day or time", match: "preferred_?(day|time)|day|hari|masa" },
+      ENQUIRY,
     ],
   },
   /** CIY.Club: people applying to be coaches. Handled by Operations. */
@@ -91,7 +109,7 @@ export const PIPELINE_TEMPLATES: Record<string, PipelineTemplate> = {
       { key: "interview", name: "Interview", ownerRole: "ops" }, { key: "offered", name: "Offered", ownerRole: "ops" },
       { key: "joined", name: "Joined", ownerRole: "ops", outcome: "won" }, LOST,
     ],
-    fields: [{ key: "postcode", label: "Postcode" }, { key: "area", label: "Area or town" }, { key: "state", label: "State" }],
+    fields: [POSTCODE, AREA, STATE],
   },
 };
 
@@ -112,8 +130,8 @@ export async function addPipeline(tx: Tx, brandId: string, templateId: keyof typ
   }
   for (const [i, f] of t.fields.entries()) {
     await tx.query(
-      "INSERT INTO pipeline_fields (brand_id, pipeline_id, key, label, type, choices, sensitive, position) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      [brandId, id, f.key, f.label, f.type ?? "text", f.choices ?? [], f.sensitive ?? false, i + 1]);
+      "INSERT INTO pipeline_fields (brand_id, pipeline_id, key, label, type, choices, sensitive, position, aliases, match_pattern) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      [brandId, id, f.key, f.label, f.type ?? "text", f.choices ?? [], f.sensitive ?? false, i + 1, f.aliases ?? [], f.match ?? null]);
   }
   await audit(tx, brandId, actor, { entity: "pipeline", entityId: id, action: "create", newValue: { template: templateId, key: t.key } });
   return id;
@@ -216,13 +234,25 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   const email = normaliseEmail(input.email);
   if (!phone && !email) throw new IntakeRejected("A phone number or an email is needed");
 
-  const known = new Set((await tx.query<{ key: string }>("SELECT key FROM pipeline_fields WHERE pipeline_id = $1", [src.pipeline_id])).map((f) => f.key));
+  const defs = await tx.query<{ key: string; aliases: string[]; match_pattern: string | null }>(
+    "SELECT key, aliases, match_pattern FROM pipeline_fields WHERE pipeline_id = $1 ORDER BY position", [src.pipeline_id]);
   const fields: Record<string, unknown> = {};
   const extra: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(input.fields ?? {})) {
-    if (v === null || v === undefined || v === "") continue;
-    (known.has(k) ? fields : extra)[k] = typeof v === "string" ? v.trim().slice(0, 4000) : v;
+  const incoming = Object.entries(input.fields ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => [k, typeof v === "string" ? v.trim().slice(0, 4000) : v] as const);
+  const claimed = new Set<string>();
+  const claim = (fieldKey: string, k: string, v: unknown) => { if (fields[fieldKey] === undefined) { fields[fieldKey] = v; claimed.add(k); } };
+  for (const [k, v] of incoming) { const d = defs.find((f) => f.key === k); if (d) claim(d.key, k, v); }                   // exact key
+  for (const [k, v] of incoming) { if (claimed.has(k)) continue; const d = defs.find((f) => fields[f.key] === undefined && f.aliases.includes(k)); if (d) claim(d.key, k, v); }
+  for (const [k, v] of incoming) {
+    if (claimed.has(k)) continue;
+    const d = defs.find((f) => {
+      if (fields[f.key] !== undefined || !f.match_pattern) return false;
+      try { return new RegExp(f.match_pattern, "i").test(k); } catch { return false; }
+    });
+    if (d) claim(d.key, k, v);
   }
+  for (const [k, v] of incoming) if (!claimed.has(k)) extra[k] = v;
   if (Object.keys(extra).length) fields.extra = extra;
   const name = (input.name ?? "").trim().slice(0, 200);
 
