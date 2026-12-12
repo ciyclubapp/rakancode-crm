@@ -16,3 +16,22 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @rakancode/web build
         env: { NEXT_TELEMETRY_DISABLED: "1" }
+
+  # Every merge to main goes to staging automatically once the checks pass. Live is never deployed from here.
+  deploy-staging:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency: { group: deploy-staging, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Build and deploy to Cloudflare (staging)
+        run: pnpm --filter @rakancode/web deploy:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NEXT_TELEMETRY_DISABLED: "1"

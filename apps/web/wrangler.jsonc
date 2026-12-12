@@ -3,6 +3,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rakancode-crm",
+  // Cloudflare account (Ciyclubapp@gmail.com's Account). An account id is not a secret.
+  "account_id": "76711c66727f7959c2f977aead329dc4",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
