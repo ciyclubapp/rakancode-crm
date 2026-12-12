@@ -14,7 +14,10 @@ export async function makeDb(): Promise<Database> {
   const name = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const admin = postgres(url, { max: 1, onnotice: () => {} });
   await admin.unsafe(`CREATE DATABASE ${name}`);
-  await admin.unsafe("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rakancode_crm_web') THEN CREATE ROLE rakancode_crm_web LOGIN NOBYPASSRLS; END IF; END $$");
+  // Test files run in parallel: on a fresh server two may try to create the role at once.
+  await admin.unsafe("CREATE ROLE rakancode_crm_web LOGIN NOBYPASSRLS").catch((e: { code?: string }) => {
+    if (e.code !== "42710" && e.code !== "23505") throw e;   // already exists
+  });
   await admin.end();
   const owner = postgres(url.replace(/\/[^/?]*(\?|$)/, `/${name}$1`), { max: 1, onnotice: () => {} });
   await migrate({ exec: (q) => owner.unsafe(q), query: async (q, p) => ({ rows: (await owner.unsafe(q, p as never[])) as never[] }) });
