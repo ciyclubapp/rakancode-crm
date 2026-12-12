@@ -1,0 +1,30 @@
+/* Rakancode look: three themes, one left menu that collapses to icons, a bottom tab bar on phones. */
+:root, [data-theme="light"] { --bg:#F8FAFC; --panel:#FFFFFF; --soft:#F1F5F9; --line:#E2E8F0; --text:#0F172A; --muted:#64748B; --hero:#ECFDF5; --accent:#0F766E; --accent-ink:#FFFFFF; --active:#F0FDFA; --active-ink:#0F766E; }
+[data-theme="warm"] { --bg:#F7F5F2; --panel:#FFFDF9; --soft:#F2EDE6; --line:#E7E0D6; --text:#1C1917; --muted:#6B625A; --hero:#FFF1E6; --accent:#0F766E; --accent-ink:#FFFFFF; --active:#EFE7DC; --active-ink:#0F5F59; }
+[data-theme="dark"] { --bg:#0B0F14; --panel:#121821; --soft:#1B2430; --line:#243041; --text:#E6EDF3; --muted:#9AA7B5; --hero:#10202A; --accent:#14B8A6; --accent-ink:#04201D; --active:#123B33; --active-ink:#5EEAD4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+a { color: var(--accent); }
+button, input, select { font: inherit; }
+.shell { display: flex; min-height: 100vh; }
+.side { flex: 0 0 248px; background: var(--panel); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; }
+.shell[data-menu="collapsed"] .side { flex-basis: 76px; }
+.shell[data-menu="collapsed"] .label { display: none; }
+.content { flex: 1; min-width: 0; padding: 24px; }
+.nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; text-decoration: none; color: var(--text); }
+.nav a[aria-current="page"] { background: var(--active); color: var(--active-ink); font-weight: 600; }
+.shell[data-menu="collapsed"] .nav a { justify-content: center; }
+.btn { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--text); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border: 0; font-weight: 600; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.field input, .field select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+.muted { color: var(--muted); }
+.error { color: #B91C1C; font-size: 14px; }
+.tabs { display: none; }
+@media (max-width: 760px) {
+  .side { display: none; }
+  .content { padding: 16px 16px 88px; }
+  .tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 4px 6px 10px; }
+  .tabs a { flex: 1; min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--text); text-decoration: none; }
+}

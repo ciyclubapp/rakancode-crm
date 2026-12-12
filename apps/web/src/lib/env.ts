@@ -1,0 +1,25 @@
+// Where configuration comes from: Cloudflare bindings in the Worker, process.env when running `next dev`.
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+export interface AppEnv {
+  ENVIRONMENT: string;
+  APP_URL: string;
+  BETTER_AUTH_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  HYPERDRIVE?: { connectionString: string };
+  DATABASE_URL?: string;
+}
+
+export function appEnv(): AppEnv {
+  // In `next dev` the Cloudflare context exists too (wrangler vars only), so local process.env fills the gaps.
+  let cf: Partial<AppEnv> = {};
+  try { cf = getCloudflareContext().env as unknown as Partial<AppEnv>; } catch { /* plain Node */ }
+  return { ...(process.env as unknown as AppEnv), ...cf };
+}
+
+export function databaseUrl(env = appEnv()): string {
+  const url = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
+  if (!url) throw new Error("No database: bind HYPERDRIVE or set DATABASE_URL");
+  return url;
+}

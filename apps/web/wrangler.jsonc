@@ -1,0 +1,20 @@
+// Rakancode CRM on Cloudflare Workers (OpenNext). Secrets (BETTER_AUTH_SECRET, GOOGLE_CLIENT_SECRET, …)
+// are set with `wrangler secret put`, never written here. The database is reached through Hyperdrive.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rakancode-crm",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "vars": { "ENVIRONMENT": "local", "APP_URL": "http://localhost:3000" },
+  "env": {
+    "staging": {
+      "name": "rakancode-crm-staging",
+      "vars": { "ENVIRONMENT": "staging", "APP_URL": "https://rakancode-crm-staging.workers.dev" },
+      // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_STAGING_HYPERDRIVE_ID" }]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev` / preview. Values here are for your machine only.
+DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
+BETTER_AUTH_SECRET=replace-with-a-long-random-string
+APP_URL=http://localhost:3000
+ENVIRONMENT=local

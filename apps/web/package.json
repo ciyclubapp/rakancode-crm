@@ -1,0 +1,33 @@
+{
+  "name": "@rakancode/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:staging": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env staging"
+  },
+  "dependencies": {
+    "@rakancode/core": "workspace:*",
+    "@rakancode/db": "workspace:*",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.0",
+    "wrangler": "^4.173.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/node": "^22",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

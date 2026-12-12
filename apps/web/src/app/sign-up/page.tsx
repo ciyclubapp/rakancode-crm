@@ -1,0 +1,72 @@
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { createBrand } from "@rakancode/core";
+import { auth } from "@/lib/auth";
+import { database } from "@/lib/db";
+import { COUNTRIES } from "@/lib/countries";
+
+function slugify(s: string) {
+  return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "brand";
+}
+
+async function signUp(form: FormData) {
+  "use server";
+  const session = await auth().api.getSession({ headers: await headers() });
+  const name = session?.user.name ?? String(form.get("name") ?? "").trim();
+  const email = session?.user.email ?? String(form.get("email") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  const brandName = String(form.get("brand") ?? "").trim();
+  const country = COUNTRIES.find((c) => c.code === form.get("country"));
+  if (!name || !brandName || !country) redirect("/sign-up?error=missing");
+  // Someone already signed in (for example, the brand step failed last time) only finishes the brand.
+  const existing = await auth().api.getSession({ headers: await headers() });
+  let userId: string;
+  if (existing) {
+    userId = existing.user.id;
+  } else {
+    try {
+      const r = await auth().api.signUpEmail({ body: { name, email, password }, headers: await headers() });
+      userId = r.user.id;
+    } catch {
+      redirect("/sign-up?error=account");
+    }
+  }
+  await createBrand(database(), {
+    owner: { id: userId, email, name },
+    brand: { name: brandName, slug: `${slugify(brandName)}-${crypto.randomUUID().slice(0, 4)}`, packageId: "starter",
+      headCountry: { code: country.code, name: country.name, callingCode: country.callingCode, languages: [...country.languages] } },
+  });
+  redirect("/desk");
+}
+
+const ERRORS: Record<string, string> = {
+  missing: "Please fill in every field.",
+  account: "We couldn't create that account. The email may already be in use, or the password is shorter than 10 characters.",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function SignUp({ searchParams }: { searchParams: Promise<{ error?: string; step?: string }> }) {
+  const { error } = await searchParams;
+  const session = await auth().api.getSession({ headers: await headers() });
+  return (
+    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <form action={signUp} className="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", gap: 14 }}>
+        <h1 style={{ margin: 0, fontSize: 22 }}>Start Rakancode free</h1>
+        <p className="muted" style={{ margin: 0 }}>Starter is free forever. Upgrade any time.</p>
+        {error ? <p className="error" role="alert">{ERRORS[error] ?? "Something went wrong."}</p> : null}
+        {session ? <p style={{ margin: 0 }}>Signed in as <b>{session.user.email}</b>. Name your workspace to finish.</p> : <>
+          <label className="field">Your name<input name="name" autoComplete="name" required /></label>
+          <label className="field">Work email<input name="email" type="email" autoComplete="email" required /></label>
+          <label className="field">Password (10+ characters)<input name="password" type="password" autoComplete="new-password" minLength={10} required /></label>
+        </>}
+        <label className="field">Company or brand name<input name="brand" required /></label>
+        <label className="field">Main country
+          <select name="country" defaultValue="MY">{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>
+        </label>
+        <button className="btn primary" type="submit">Create my workspace</button>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>Already have an account? <a href="/sign-in">Sign in</a></p>
+      </form>
+    </main>
+  );
+}

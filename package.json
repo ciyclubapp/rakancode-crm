@@ -1,0 +1,25 @@
+{
+  "name": "rakancode-crm",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "dev:db": "node scripts/dev-db.mjs",
+    "db:migrate": "node --experimental-strip-types scripts/migrate.mjs",
+    "dev": "pnpm --filter @rakancode/web dev"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.3",
+    "playwright-core": "^1.66.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.9.0",
+    "postgres": "^4.3.0"
+  }
+}

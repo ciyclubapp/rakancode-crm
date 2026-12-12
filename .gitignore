@@ -1,0 +1,12 @@
+node_modules
+.next
+.open-next
+.wrangler
+dist
+.turbo
+.env*
+!.env.example
+.dev.vars
+coverage
+tsconfig.tsbuildinfo
+*.tsbuildinfo
