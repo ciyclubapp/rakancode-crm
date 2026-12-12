@@ -20,3 +20,14 @@ Names on every Neon branch: database `rakancode_crm`; owner role `rakancode_crm_
 - https://rakancode-crm-staging.ciyclubapp.workers.dev (backup)
 
 Live will be crm.rakancode.com and crm.ciyclub.app. All four names were checked unused on 12 Dec 2026; Cloudflare refuses rather than overwrite an existing DNS record, so adding them cannot disturb anything already running.
+
+## Master Admin
+
+Master Admin is never granted from inside the app. It is set once per branch by the owner role:
+`UPDATE users SET platform_role = 'master' WHERE email = '<email>' AND platform_role IS NULL;`
+
+| Branch | Master Admin | Granted |
+| --- | --- | --- |
+| staging | admin@rakancode.com | 12 Dec 2026, at Linggam's request |
+
+The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separate, ordinary account.
