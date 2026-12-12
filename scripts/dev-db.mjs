@@ -8,17 +8,12 @@ import { join } from "node:path";
 
 const dir = new URL("../packages/db/migrations/", import.meta.url).pathname;
 const db = await PGlite.create();
+await db.exec("CREATE ROLE rakancode_crm_web NOLOGIN NOBYPASSRLS"); // before migrating, as on Neon
 for (const f of readdirSync(dir).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()) {
   await db.exec(readFileSync(join(dir, f), "utf8"));
   console.log("applied", f);
 }
-await db.exec(`
-  CREATE ROLE rakancode_crm_web NOLOGIN;
-  GRANT USAGE ON SCHEMA public, auth TO rakancode_crm_web;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO rakancode_crm_web;
-  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO rakancode_crm_web;
-  SET ROLE rakancode_crm_web;
-`);
+await db.exec("SET ROLE rakancode_crm_web");
 const server = new PGLiteSocketServer({ db, maxConnections: 20, port: Number(process.env.PORT ?? 5433), host: "127.0.0.1" });
 await server.start();
 console.log("dev database ready on 127.0.0.1:" + (process.env.PORT ?? 5433));

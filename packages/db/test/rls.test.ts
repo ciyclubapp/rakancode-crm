@@ -42,8 +42,8 @@ describe("walls between brands", () => {
 
   it("the change history is append-only", async () => {
     await asBrand(A, async () => db.query("INSERT INTO audit_log (brand_id, actor_type, entity, entity_id, action) VALUES ($1,'system','units','x','create')", [A]));
-    await expect(asBrand(A, async () => db.query("UPDATE audit_log SET action = 'edited'"))).rejects.toThrow(/append-only/);
-    await expect(asBrand(A, async () => db.query("DELETE FROM audit_log"))).rejects.toThrow(/append-only/);
+    await expect(asBrand(A, async () => db.query("UPDATE audit_log SET action = 'edited'"))).rejects.toThrow(/permission denied|append-only/);
+    await expect(asBrand(A, async () => db.query("DELETE FROM audit_log"))).rejects.toThrow(/permission denied|append-only/);
   });
 
   it("the platform log is invisible to brands and only writable in master mode", async () => {
@@ -53,9 +53,9 @@ describe("walls between brands", () => {
     expect((await asBrand(A, async () => db.query("SELECT * FROM platform_access_log"))).rows).toHaveLength(0);
     await expect(asBrand(A, async () => db.query("INSERT INTO platform_access_log (master_id, brand_id, mode, reason) VALUES ($1,$2,'read','sneak')", [master, A])))
       .rejects.toThrow(/row-level security/);
-    // No update or delete policy exists, so even master mode changes nothing.
-    const upd = await asBrand(null, async () => db.query("UPDATE platform_access_log SET reason = 'changed'"), { master: true });
-    expect(upd.affectedRows ?? 0).toBe(0);
+    // The app role has no update or delete right on it, so even master mode cannot change it.
+    await expect(asBrand(null, async () => db.query("UPDATE platform_access_log SET reason = 'changed'"), { master: true })).rejects.toThrow(/permission denied/);
+    await expect(asBrand(null, async () => db.query("DELETE FROM platform_access_log"), { master: true })).rejects.toThrow(/permission denied/);
     const rows = await asBrand(null, async () => (await db.query<{ reason: string }>("SELECT reason FROM platform_access_log")).rows, { master: true });
     expect(rows.map((r) => r.reason)).toEqual(["support request"]);
   });
@@ -91,5 +91,17 @@ describe("brand switcher", () => {
     const mine = await asBrand(null, async () => (await db.query<{ slug: string }>("SELECT slug FROM brands")).rows, { user: uid });
     expect(mine.map((b) => b.slug)).toEqual(["ciyclub"]);
     expect((await asBrand(null, async () => db.query("SELECT * FROM units"), { user: uid })).rows).toHaveLength(0);
+  });
+});
+
+describe("what the app role may change", () => {
+  it("reads packages but cannot change them or the migration record", async () => {
+    const pg = await testDatabase();
+    const rows = await pg.query<{ id: string }>("SELECT id FROM packages ORDER BY position");
+    expect(rows.rows.map((r) => r.id)).toEqual(["starter", "business", "network", "global"]);
+    await expect(pg.query("UPDATE packages SET limits = '{}' WHERE id = 'starter'")).rejects.toThrow(/permission denied/);
+    await expect(pg.query("INSERT INTO packages (id, name, position) VALUES ('free', 'Free', 9)")).rejects.toThrow(/permission denied/);
+    await expect(pg.query("SELECT * FROM schema_migrations")).rejects.toThrow(/permission denied/);
+    await expect(pg.query("UPDATE audit_log SET action = 'x'")).rejects.toThrow(/permission denied/);
   });
 });
