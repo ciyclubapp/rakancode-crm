@@ -9,8 +9,10 @@ import { join } from "node:path";
 const dir = new URL("../packages/db/migrations/", import.meta.url).pathname;
 const db = await PGlite.create();
 await db.exec("CREATE ROLE rakancode_crm_web NOLOGIN NOBYPASSRLS"); // before migrating, as on Neon
+await db.exec("CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
 for (const f of readdirSync(dir).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()) {
   await db.exec(readFileSync(join(dir, f), "utf8"));
+  await db.query("INSERT INTO schema_migrations (name) VALUES ($1)", [f]);
   console.log("applied", f);
 }
 await db.exec("SET ROLE rakancode_crm_web");

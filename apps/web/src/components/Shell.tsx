@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import type { MenuKey } from "@rakancode/core";
+import { signOut } from "@/app/actions";
+import { ThemePicker } from "./ThemePicker";
 
 const ITEMS: { key: MenuKey; href: string; label: string; d: string }[] = [
   { key: "desk", href: "/desk", label: "Mika's Desk", d: "M3 11l9-7 9 7v9H3z" },
@@ -28,10 +30,8 @@ export function Shell(props: {
 }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(props.collapsed);
-  const [theme, setTheme] = useState(props.theme);
   const items = ITEMS.filter((i) => props.menus[i.key]);
 
-  const pickTheme = (t: "light" | "warm" | "dark") => { setTheme(t); setCookie("rc_theme", t); document.documentElement.dataset.theme = t; };
   const toggleMenu = () => { const c = !collapsed; setCollapsed(c); setCookie("rc_menu", c ? "collapsed" : "open"); };
   const pickBrand = (id: string) => { setCookie("rc_brand", id); location.reload(); };
 
@@ -58,16 +58,16 @@ export function Shell(props: {
           ))}
         </div>
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
-          <div role="group" aria-label="Colour theme" style={{ display: collapsed ? "none" : "flex", gap: 4, background: "var(--soft)", borderRadius: 10, padding: 4 }}>
-            {(["light", "warm", "dark"] as const).map((t) => (
-              <button key={t} className="btn" aria-pressed={theme === t} onClick={() => pickTheme(t)}
-                style={{ flex: 1, border: 0, background: theme === t ? "var(--panel)" : "transparent", fontWeight: theme === t ? 700 : 500, textTransform: "capitalize" }}>{t}</button>
-            ))}
-          </div>
+          {collapsed ? null : <ThemePicker initial={props.theme} />}
           <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "0 6px" }}>
             <span style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--line)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 600, flex: "none" }} aria-hidden="true">{props.userName.slice(0, 2).toUpperCase()}</span>
             <span className="label" style={{ fontSize: 13 }}><b style={{ display: "block" }}>{props.userName}</b><span className="muted">{props.staffId ?? "No staff ID"}</span></span>
           </div>
+          <form action={signOut}>
+            <button className="btn" type="submit" title="Sign out" aria-label="Sign out" style={{ width: "100%" }}>
+              {collapsed ? "⎋" : "Sign out"}
+            </button>
+          </form>
           <button className="btn" onClick={toggleMenu} aria-label={collapsed ? "Open menu" : "Collapse menu"}>{collapsed ? "›" : "‹ Collapse menu"}</button>
         </div>
       </nav>
