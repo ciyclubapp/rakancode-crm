@@ -14,7 +14,7 @@
   "env": {
     "staging": {
       "name": "rakancode-crm-staging",
-      "vars": { "ENVIRONMENT": "staging", "APP_URL": "https://rakancode-crm-staging.workers.dev" },
+      "vars": { "ENVIRONMENT": "staging", "APP_URL": "https://rakancode-crm-staging.ciyclubapp.workers.dev" },
       // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "9b39b4373cf549f4b74658b84df57cae" }]
     }
