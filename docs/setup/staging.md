@@ -8,6 +8,6 @@ Names on every Neon branch: database `rakancode_crm`; owner role `rakancode_crm_
    `ALTER ROLE rakancode_crm_web LOGIN PASSWORD '<new password>';`
    Save it in your password manager too.
 2. **Migrations.** (Done for staging on 12 Dec 2026: 0001 to 0005.) From a laptop: `MIGRATION_DATABASE_URL='<staging owner connection string>' pnpm db:migrate`. It stops if `rakancode_crm_web` can bypass row-level security.
-3. **Hyperdrive.** Never point it at `rakancode_crm_owner`: that role bypasses row-level security. Cloudflare dashboard → Hyperdrive → Create, name `rakancode-crm-staging` (live: `rakancode-crm-live`), using the staging connection string for `rakancode_crm_web` (not the owner). Put the new id in `apps/web/wrangler.jsonc` (env `staging`, replacing `REPLACE_WITH_STAGING_HYPERDRIVE_ID`).
+3. **Hyperdrive.** Never point it at `rakancode_crm_owner`: that role bypasses row-level security. Cloudflare dashboard → Hyperdrive → Create, name `rakancode-crm-staging` (live: `rakancode-crm-live`), using the staging connection string for `rakancode_crm_web` (not the owner). (Done for staging on 12 Dec 2026, caching off: id `9b39b4373cf549f4b74658b84df57cae` is in `apps/web/wrangler.jsonc`.)
 4. **Sign-in secret.** `cd apps/web && npx wrangler secret put BETTER_AUTH_SECRET --env staging` and paste a long random value (for example from `openssl rand -hex 32`).
 5. **Deploy.** `pnpm --filter @rakancode/web deploy:staging`, then sign up on the staging address and check Mika's Desk.
