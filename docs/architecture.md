@@ -9,7 +9,7 @@ Each request makes one small postgres.js client (`apps/web/src/lib/db.ts`) share
 
 ## Neon
 
-Project `rakancode-crm`: branch `live` (default) and branch `staging`. Database `rakancode`. Two roles per branch: the owner (runs migrations) and `rakancode_app` (used by the app, subject to row-level security).
+Project `rakancode-crm`: branch `live` (default) and branch `staging`. Database `rakancode`. Two roles per branch: the owner `rakancode_app` (created by Neon, can bypass row-level security, used only for migrations) and `rakancode_web` (used by the app, subject to row-level security).
 
 ## Tenancy
 

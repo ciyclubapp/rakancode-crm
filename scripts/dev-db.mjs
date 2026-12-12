@@ -13,11 +13,11 @@ for (const f of readdirSync(dir).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()
   console.log("applied", f);
 }
 await db.exec(`
-  CREATE ROLE rakancode_app NOLOGIN;
-  GRANT USAGE ON SCHEMA public, auth TO rakancode_app;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO rakancode_app;
-  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO rakancode_app;
-  SET ROLE rakancode_app;
+  CREATE ROLE rakancode_web NOLOGIN;
+  GRANT USAGE ON SCHEMA public, auth TO rakancode_web;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO rakancode_web;
+  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO rakancode_web;
+  SET ROLE rakancode_web;
 `);
 const server = new PGLiteSocketServer({ db, maxConnections: 20, port: Number(process.env.PORT ?? 5433), host: "127.0.0.1" });
 await server.start();

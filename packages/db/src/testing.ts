@@ -3,7 +3,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate } from "./migrate";
 
-export const APP_ROLE = "rakancode_app";
+export const APP_ROLE = "rakancode_web";
 
 export async function testDatabase(): Promise<PGlite> {
   const pg = new PGlite();
