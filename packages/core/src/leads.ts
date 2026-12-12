@@ -269,9 +269,9 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
     if (fields.extra || match.fields.extra) merged.extra = { ...(fields.extra as object), ...priorExtra };
     await tx.query(
       `UPDATE leads SET name = CASE WHEN name = '' THEN $3 ELSE name END, phone = coalesce(phone, $4), email = coalesce(email, $5),
-              fields = $6, last_activity_at = now(), updated_at = now() WHERE brand_id = $1 AND id = $2`,
+              fields = $6::text::jsonb, last_activity_at = now(), updated_at = now() WHERE brand_id = $1 AND id = $2`,
       [brandId, match.id, name, phone, email, JSON.stringify(merged)]);
-    await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'repeat_enquiry', $3, $4, $5)",
+    await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'repeat_enquiry', $3, $4, $5::text::jsonb)",
       [brandId, match.id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, name, phone, email, fields })]);
     await audit(tx, brandId, actor, { entity: "lead", entityId: match.id, action: "repeat_enquiry", newValue: { source_id: src.id } });
     return { leadId: match.id, outcome: "merged" };
@@ -284,9 +284,9 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   const id = crypto.randomUUID();
   await tx.query(
     `INSERT INTO leads (id, brand_id, pipeline_id, stage_id, country_code, unit_id, owner_membership_id, source_id, name, phone, email, fields)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb)`,
     [id, brandId, src.pipeline_id, first.id, country.code, src.unit_id, owner, src.id, name, phone, email, JSON.stringify(fields)]);
-  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'arrived', $3, $4, $5)",
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'arrived', $3, $4, $5::text::jsonb)",
     [brandId, id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, owner_membership_id: owner })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: id, action: "create", newValue: { source_id: src.id, country: country.code, owner } });
   return { leadId: id, outcome: "created" };
@@ -310,7 +310,7 @@ export async function moveStage(tx: Tx, brandId: string, leadId: string, stageKe
   if (missing.length) throw new MissingFields(missing);
   await tx.query("UPDATE leads SET stage_id = $3, outcome = $4, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2",
     [brandId, leadId, to.id, to.outcome]);
-  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'stage', $3, $4, $5)",
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'stage', $3, $4, $5::text::jsonb)",
     [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ from: lead.stage_id, to: to.id, key: stageKey })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "stage", field: "stage_id", oldValue: lead.stage_id, newValue: to.id });
 }
@@ -320,7 +320,7 @@ export async function addNote(tx: Tx, brandId: string, leadId: string, text: str
   if (!t) return;
   const r = await tx.query<{ id: string }>("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2 RETURNING id", [brandId, leadId]);
   if (!r[0]) throw new Error("Lead not found");
-  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'note', $3, $4, $5)",
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'note', $3, $4, $5::text::jsonb)",
     [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ text: t.slice(0, 4000) })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "note" });
 }
@@ -334,9 +334,9 @@ export async function setLeadField(tx: Tx, brandId: string, leadId: string, key:
   const old = lead.fields[key];
   const fields = { ...lead.fields, [key]: value };
   if (value === null || value === "") delete fields[key];
-  await tx.query("UPDATE leads SET fields = $3, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2",
+  await tx.query("UPDATE leads SET fields = $3::text::jsonb, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2",
     [brandId, leadId, JSON.stringify(fields)]);
-  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'field', $3, $4, $5)",
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'field', $3, $4, $5::text::jsonb)",
     [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ key })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "update", field: `fields.${key}`, oldValue: old ?? null, newValue: value ?? null });
 }

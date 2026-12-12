@@ -1,7 +1,7 @@
 // Who is signed in, which brand they are working in, and what they may see there.
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { withBrand, loadAccess, brandPackage, effectiveMenus, visibleCountries, type MenuKey } from "@rakancode/core";
+import { withBrand, loadAccess, brandPackage, effectiveMenus, visibleCountries, can, type MenuKey, type AccessContext } from "@rakancode/core";
 import { auth } from "./auth";
 import { database } from "./db";
 
@@ -13,7 +13,12 @@ export interface AppContext {
   isOwner: boolean;
   staffId: string | null;
   menus: Record<MenuKey, boolean>;
+  /** Countries this person works in. */
   countries: string[];
+  /** Every open country of the brand (for queries that narrow by role). */
+  allCountries: string[];
+  access: AccessContext;
+  packageFeatures: string[];
   theme: "light" | "warm" | "dark";
   menuCollapsed: boolean;
 }
@@ -46,8 +51,14 @@ export async function requireContext(): Promise<AppContext> {
       isOwner: access.isOwner, staffId: access.staffId,
       menus: effectiveMenus(pkg.features, { brand: Object.fromEntries(overrides.map((o) => [o.menu, o.enabled])) }),
       countries: visibleCountries(access, all),
+      allCountries: all, access, packageFeatures: pkg.features,
       theme: theme === "warm" || theme === "dark" ? theme : "light",
       menuCollapsed: jar.get("rc_menu")?.value === "collapsed",
     };
   });
+}
+
+/** May this person do `permission` (optionally for a country, branch or pipeline)? */
+export function allowed(c: AppContext, permission: string, target?: { country?: string; unit?: string; pipeline?: string }): boolean {
+  return can(c.access, permission, target);
 }

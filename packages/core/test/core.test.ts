@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import { testDatabase } from "@rakancode/db/testing";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { makeDb, closeDbs } from "./db";
 import {
   fromPGlite, withBrand, withPlatform, createBrand, loadAccess, can, visibleCountries, effectiveMenus,
   brandPackage, assertWithinLimit, LimitReached, setStaffId, countryOfStaffId, type Database,
@@ -21,8 +21,10 @@ async function addPerson(brandId: string, ownerId: string, email: string, opts: 
   return { uid, mid };
 }
 
+afterAll(closeDbs);
+
 beforeAll(async () => {
-  db = fromPGlite(await testDatabase());
+  db = await makeDb();
   ciy = await createBrand(db, { owner: { email: "rlinggam@scopeiteducation.com.my", name: "Linggam Rammoo" },
     brand: { name: "CIY.Club", slug: "ciyclub", packageId: "global", headCountry: { code: "MY", name: "Malaysia", callingCode: "60", languages: ["ms", "en", "zh", "ta"] } } });
   other = await createBrand(db, { owner: { email: "owner@otherbrand.com", name: "Other Owner" },
@@ -128,5 +130,22 @@ describe("Master Admin support mode", () => {
     expect(log.map((l) => l.reason)).toEqual(["support request", "check log"]);
     // A normal person can't use support mode.
     await expect(withPlatform(db, { masterId: ciy.ownerId, brandId: other.brandId, mode: "read", reason: "peek" }, async () => 1)).rejects.toThrow(/Master Admin/);
+  });
+});
+
+describe("packages", () => {
+  it("a brand cannot change its own package; the Master Admin can, and it is logged", async () => {
+    await expect(withBrand(db, { brandId: other.brandId, userId: other.ownerId },
+      (tx) => tx.query("UPDATE brands SET package_id = 'global' WHERE id = $1", [other.brandId]))).rejects.toThrow(/platform owner/);
+    const masterId = crypto.randomUUID();
+    await withPlatform(db, { masterId, brandId: other.brandId, mode: "read", reason: "set up" }, async () => null).catch(() => null); // not master yet
+    await withBrand(db, { userId: masterId }, async (tx) => {
+      await tx.query("SELECT set_config('app.platform', 'master', true)");
+      await tx.query("INSERT INTO users (id, email, name, platform_role) VALUES ($1, 'admin@rakancode.test', 'Admin', 'master')", [masterId]);
+    });
+    await withPlatform(db, { masterId, brandId: other.brandId, mode: "write", reason: "Upgrade after payment" },
+      (tx) => tx.query("UPDATE brands SET package_id = 'business' WHERE id = $1", [other.brandId]));
+    const p = await withBrand(db, { brandId: other.brandId, userId: other.ownerId }, (tx) => brandPackage(tx, other.brandId));
+    expect(p.id).toBe("business");
   });
 });

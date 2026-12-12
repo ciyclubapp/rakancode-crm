@@ -50,7 +50,7 @@ export async function withPlatform<T>(db: Database, visit: PlatformVisit, fn: (t
       [visit.brandId, visit.masterId]);
     const master = await tx.query<{ ok: boolean }>("SELECT platform_role = 'master' AS ok FROM users WHERE id = $1", [visit.masterId]);
     if (!master[0]?.ok) throw new Error("Only the Master Admin can open a brand");
-    await tx.query("INSERT INTO platform_access_log (master_id, brand_id, mode, reason, detail) VALUES ($1, $2, $3, $4, $5)",
+    await tx.query("INSERT INTO platform_access_log (master_id, brand_id, mode, reason, detail) VALUES ($1, $2, $3, $4, $5::text::jsonb)",
       [visit.masterId, visit.brandId, visit.mode, visit.reason.trim(), visit.detail === undefined ? null : JSON.stringify(visit.detail)]);
     if (visit.mode === "read") await tx.query("SET TRANSACTION READ ONLY");
     return fn(tx);

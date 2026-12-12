@@ -2,6 +2,10 @@
 
 ## Unreleased: Phase 2 lead intake (in progress)
 
+- Screens: Leads (pipeline tabs, stage filters with counts, search, Mine, add by hand, CSV import up to 500 rows), lead page (call, WhatsApp, email, stage picker that enforces required fields, field editing with prices hidden from those without prices.see, notes, timeline showing repeat enquiries), Lead sources (add a website form and get its secret link once; replace a link), Settings (add pipelines from templates within the package limit). Mika's Desk shows new today, waiting for first contact and yours.
+- Who sees which leads is decided in one tested place (owner: all; view_all: their countries; view_pipeline; view_unit; otherwise their own).
+- Fixed before release: JSON written through postgres.js was stored as a JSON string (PGlite hid it). All JSON is now sent as text and converted by the database; the business-rule tests also run on real PostgreSQL in CI.
+- Migration 0009: only the Master Admin can change a brand's package or status.
 - Leads data model (migration 0006): pipelines, stages, fields, lead sources with secret links, leads, append-only lead timeline; all behind the brand wall.
 - Every brand gets a first pipeline; migration 0007 gave one to brands created earlier. CIY.Club's licensing, parents and coach pipelines are templates.
 - Website form address: `POST /api/intake/<secret token>` takes JSON (Wix), form posts (Hostinger, HTML) and multipart; answers only accepted or not. Labels in English or Malay are recognised for name, phone, email and country; each pipeline field lists the wordings it catches (migration 0008); anything unrecognised is kept as an extra.

@@ -1,0 +1,41 @@
+// Lead sources: where leads come from, and the secret link each website form sends to.
+import { withBrand } from "@rakancode/core";
+import { database } from "@/lib/db";
+import { requireContext, allowed } from "@/lib/context";
+import { AddSourceForm, NewLinkButton } from "./SourceForms";
+
+const KIND: Record<string, string> = { form: "Website form", meta_lead_ads: "Meta lead ads", import: "Imported lists", manual: "Added by hand", chat: "Chat" };
+
+export default async function Sources() {
+  const c = await requireContext();
+  const manage = allowed(c, "sources.manage");
+  const data = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
+    pipelines: await tx.query<{ key: string; name: string }>("SELECT key, name FROM pipelines WHERE active ORDER BY position"),
+    sources: await tx.query<{ id: string; name: string; kind: string; site: string | null; pipeline: string; link_hint: string | null; link_created_at: string | null; leads: number; last: string | null }>(
+      `SELECT s.id, s.name, s.kind, s.site, p.name AS pipeline, s.link_hint, s.link_created_at,
+              (SELECT count(*)::int FROM leads l WHERE l.source_id = s.id) AS leads,
+              (SELECT max(created_at) FROM leads l WHERE l.source_id = s.id) AS last
+         FROM lead_sources s JOIN pipelines p ON p.id = s.pipeline_id WHERE s.active ORDER BY s.created_at`),
+  }));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900 }}>
+      <h1 style={{ margin: 0, fontSize: 24 }}>Lead sources</h1>
+      <p className="muted" style={{ margin: 0 }}>Each website form gets its own secret link. When someone fills in the form, the lead appears here within seconds, in the right pipeline, with the right person.</p>
+      <section className="card" style={{ padding: 0 }}>
+        {data.sources.length === 0 ? <p className="muted" style={{ padding: 18, margin: 0 }}>No sources yet.</p> : data.sources.map((s) => (
+          <div key={s.id} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--line)" }}>
+            <div style={{ flex: "1 1 260px" }}>
+              <div style={{ fontWeight: 600 }}>{s.name}</div>
+              <div className="muted" style={{ fontSize: 13 }}>
+                {KIND[s.kind] ?? s.kind} → {s.pipeline}{s.site ? ` · ${s.site}` : ""} · {s.leads} lead{s.leads === 1 ? "" : "s"}
+                {s.kind === "form" ? (s.link_hint ? ` · link ends …${s.link_hint}` : " · no link yet") : ""}
+              </div>
+            </div>
+            {manage && s.kind === "form" ? <NewLinkButton sourceId={s.id} hasLink={!!s.link_hint} /> : null}
+          </div>
+        ))}
+      </section>
+      {manage ? <AddSourceForm pipelines={data.pipelines} /> : null}
+    </div>
+  );
+}

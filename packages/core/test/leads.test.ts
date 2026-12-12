@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import { testDatabase } from "@rakancode/db/testing";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { makeDb, closeDbs } from "./db";
 import {
   fromPGlite, withBrand, createBrand, addPipeline, addSource, newSourceLink, sourceForToken, intakeLead, moveStage, addNote,
   setLeadField, normalisePhone, MissingFields, IntakeRejected, LimitReached, type Database, type Actor,
@@ -12,8 +12,10 @@ let b2bSource: string;
 let coachSource: string;
 const system: Actor = { type: "system" };
 
+afterAll(closeDbs);
+
 beforeAll(async () => {
-  db = fromPGlite(await testDatabase());
+  db = await makeDb();
   ciy = await createBrand(db, { owner: { email: "owner@ciyclub.test", name: "Owner" },
     brand: { name: "CIY.Club", slug: "ciyclub", packageId: "global", headCountry: { code: "MY", name: "Malaysia", callingCode: "60" } } });
   small = await createBrand(db, { owner: { email: "owner@small.test", name: "Small" },
@@ -190,5 +192,44 @@ describe("form wordings", () => {
       preferred_location: "Ipoh, Perak", investment_level: "RM 150k", background: "Teacher", city: "Ipoh", postcode: "30000",
       extra: { how_did_you_hear_about_us: "Facebook" },
     });
+  });
+});
+
+describe("who sees which leads", () => {
+  it("owner sees all; ops in MY sees MY leads only; a sales exec sees only their own", async () => {
+    const { listLeads, loadAccess } = await import("../src");
+    const ownerActor: Actor = { type: "user", id: ciy.ownerId };
+    // A second country, a lead there, and two staff.
+    const staff = await asCiy(async (tx) => {
+      await tx.query("INSERT INTO countries (brand_id, code, name, calling_code) VALUES ($1, 'SG', 'Singapore', '65')", [ciy.brandId]);
+      const mk = async (email: string, role: string, scopeType: string, scopeId: string | null) => {
+        const uid = crypto.randomUUID();
+        await tx.query("SELECT set_config('app.user_id', $1, true)", [uid]);
+        await tx.query("INSERT INTO users (id, email, name) VALUES ($1, $2, $2)", [uid, email]);
+        await tx.query("SELECT set_config('app.user_id', $1, true)", [ciy.ownerId]);
+        const m = (await tx.query<{ id: string }>("INSERT INTO memberships (brand_id, user_id, home_country) VALUES ($1, $2, 'MY') RETURNING id", [ciy.brandId, uid]))[0]!.id;
+        await tx.query("INSERT INTO role_assignments (brand_id, membership_id, role_id, scope_type, scope_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)", [ciy.brandId, m, role, scopeType, scopeId, ownerActor.id]);
+        return { uid, m };
+      };
+      return { ops: await mk("ops-my@ciyclub.test", "ops", "country", "MY"), sales: await mk("sales@ciyclub.test", "sales", "brand", null) };
+    });
+    await asCiy((tx) => intakeLead(tx, ciy.brandId, { sourceId: b2bSource, name: "Singapore lead", phone: "+65 9111 2222", countryCode: "SG" }, system));
+    const salesLead = await asCiy((tx) => intakeLead(tx, ciy.brandId, { sourceId: b2bSource, name: "Sales own", phone: "0112223333" }, system));
+    await asCiy((tx) => tx.query("UPDATE leads SET owner_membership_id = $2 WHERE id = $1", [salesLead.leadId, staff.sales.m]));
+
+    const seen = async (uid: string) => withBrand(db, { brandId: ciy.brandId, userId: uid }, async (tx) => {
+      const access = (await loadAccess(tx, ciy.brandId, uid, "2026-12-12"))!;
+      return (await listLeads(tx, access, ["MY", "SG"], { outcome: "all" })).map((l) => l.name);
+    });
+    const owner = await seen(ciy.ownerId);
+    const ops = await seen(staff.ops.uid);
+    const sales = await seen(staff.sales.uid);
+    expect(owner).toContain("Singapore lead");
+    expect(ops).toContain("Aisyah");
+    expect(ops).not.toContain("Singapore lead");
+    const owned = await asCiy(async (tx) => (await tx.query<{ name: string }>("SELECT name FROM leads WHERE owner_membership_id = $1", [staff.sales.m])).map((r) => r.name));
+    expect(sales.sort()).toEqual(owned.sort());          // exactly what they own
+    expect(sales).toContain("Sales own");
+    expect(sales).not.toContain("Aisyah");               // someone else's
   });
 });

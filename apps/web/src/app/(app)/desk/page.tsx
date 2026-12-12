@@ -1,8 +1,19 @@
+import { withBrand, listLeads } from "@rakancode/core";
+import { database } from "@/lib/db";
 import { requireContext } from "@/lib/context";
 
 export default async function Desk() {
   const c = await requireContext();
   const first = c.user.name.split(" ")[0];
+  const { leads, mine } = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
+    leads: await listLeads(tx, c.access, c.allCountries, { limit: 500 }),
+    mine: await listLeads(tx, c.access, c.allCountries, { mine: true, limit: 500 }),
+  }));
+  const dayStart = new Date(); dayStart.setUTCHours(-8, 0, 0, 0);           // midnight in Malaysia
+  if (dayStart.getTime() > Date.now()) dayStart.setUTCDate(dayStart.getUTCDate() - 1);
+  const today = leads.filter((l) => new Date(l.created_at) >= dayStart).length;
+  const untouched = leads.filter((l) => l.stage_key === "new");
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1100 }}>
       <section className="card" style={{ background: "var(--hero)", display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
@@ -10,8 +21,20 @@ export default async function Desk() {
         <div>
           <div className="muted" style={{ fontSize: 13 }}>Mika · {c.brand.name}</div>
           <h1 style={{ margin: "4px 0", fontSize: 24 }}>Good day, {first}.</h1>
-          <div className="muted">Your workspace is ready. Mika starts planning your day once your chat apps and lead sources are connected.</div>
+          <div className="muted">
+            {untouched.length
+              ? `${untouched.length} lead${untouched.length === 1 ? " is" : "s are"} waiting for a first contact. The longest has waited since ${new Date(untouched.at(-1)!.created_at).toLocaleDateString("en-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short" })}.`
+              : "No one is waiting for a first contact. Mika starts planning your day once your chat apps are connected."}
+          </div>
         </div>
+      </section>
+      <section style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+        {[["New today", today, "/leads"], ["Waiting for first contact", untouched.length, "/leads?stage=new"], ["Yours, open", mine.length, "/leads?mine=1"]].map(([label, n, href]) => (
+          <a key={String(label)} href={String(href)} className="card" style={{ textDecoration: "none", color: "var(--text)" }}>
+            <div style={{ fontSize: 28, fontWeight: 700 }}>{n}</div>
+            <div className="muted" style={{ fontSize: 14 }}>{label}</div>
+          </a>
+        ))}
       </section>
       <section className="card">
         <h2 style={{ marginTop: 0, fontSize: 16 }}>Your setup</h2>
