@@ -30,14 +30,16 @@ beforeAll(async () => {
 });
 
 describe("brands", () => {
-  it("sign-up creates the brand, its HQ and makes the person its owner, with a change-history row", async () => {
+  it("sign-up creates the brand, its HQ, a first pipeline, and makes the person its owner, with change-history rows", async () => {
     const r = await withBrand(db, { brandId: ciy.brandId, userId: ciy.ownerId }, async (tx) => ({
       units: await tx.query<{ type: string; name: string }>("SELECT type, name FROM units"),
-      audit: await tx.query<{ entity: string; action: string }>("SELECT entity, action FROM audit_log"),
+      audit: await tx.query<{ entity: string; action: string }>("SELECT entity, action FROM audit_log ORDER BY id"),
+      pipelines: await tx.query<{ key: string }>("SELECT key FROM pipelines"),
       access: await loadAccess(tx, ciy.brandId, ciy.ownerId, TODAY),
     }));
     expect(r.units).toEqual([{ type: "hq", name: "CIY.Club HQ" }]);
-    expect(r.audit).toEqual([{ entity: "brands", action: "create" }]);
+    expect(r.audit).toEqual([{ entity: "brands", action: "create" }, { entity: "pipeline", action: "create" }]);
+    expect(r.pipelines).toEqual([{ key: "leads" }]);
     expect(r.access?.isOwner).toBe(true);
     expect(can(r.access!, "anything.at.all")).toBe(true);
   });

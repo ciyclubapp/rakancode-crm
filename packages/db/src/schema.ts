@@ -132,6 +132,38 @@ export const platformAccessLog = pgTable("platform_access_log", {
 });
 
 // ------------------------------------------------------------------ sign-in (Better Auth), schema "auth"
+// ---------- leads (0006) ----------
+export const pipelines = pgTable("pipelines", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), key: text("key").notNull(), name: text("name").notNull(),
+  position: integer("position").notNull(), active: boolean("active").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+export const stages = pgTable("stages", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), key: text("key").notNull(),
+  name: text("name").notNull(), position: integer("position").notNull(), ownerRole: text("owner_role"),
+  requiredFields: text("required_fields").array().notNull(), outcome: text("outcome").notNull(),
+});
+export const pipelineFields = pgTable("pipeline_fields", {
+  brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), key: text("key").notNull(), label: text("label").notNull(),
+  type: text("type").notNull(), choices: text("choices").array().notNull(), sensitive: boolean("sensitive").notNull(), position: integer("position").notNull(),
+}, (t) => [primaryKey({ columns: [t.pipelineId, t.key] })]);
+export const leadSources = pgTable("lead_sources", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), key: text("key").notNull(), name: text("name").notNull(), kind: text("kind").notNull(),
+  pipelineId: uuid("pipeline_id").notNull(), countryCode: text("country_code"), unitId: uuid("unit_id"), ownerRole: text("owner_role"), site: text("site"),
+  linkHash: text("link_hash"), linkHint: text("link_hint"), linkCreatedAt: timestamp("link_created_at", { withTimezone: true }),
+  linkCreatedBy: uuid("link_created_by"), active: boolean("active").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+export const leads = pgTable("leads", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), stageId: uuid("stage_id").notNull(),
+  countryCode: text("country_code").notNull(), unitId: uuid("unit_id"), ownerMembershipId: uuid("owner_membership_id"), sourceId: uuid("source_id"),
+  name: text("name").notNull(), phone: text("phone"), email: text("email"), fields: jsonb("fields").notNull(), outcome: text("outcome").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull(),
+});
+export const leadEvents = pgTable("lead_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(), brandId: uuid("brand_id").notNull(), leadId: uuid("lead_id").notNull(), kind: text("kind").notNull(),
+  actorType: text("actor_type").notNull(), actorId: text("actor_id"), data: jsonb("data").notNull(), at: timestamp("at", { withTimezone: true }).notNull(),
+});
+
 const auth = pgSchema("auth");
 
 export const authUser = auth.table("user", {

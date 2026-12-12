@@ -2,6 +2,7 @@
 import type { Database, Tx } from "./db";
 import { withBrand } from "./db";
 import { audit } from "./audit";
+import { addPipeline } from "./leads";
 
 export interface NewBrand {
   owner: { id?: string; email: string; name: string };
@@ -40,6 +41,8 @@ export async function createBrand(db: Database, input: NewBrand): Promise<Create
     await tx.query("INSERT INTO role_assignments (brand_id, membership_id, role_id, scope_type, created_by) VALUES ($1, $2, 'owner', 'brand', $3)",
       [brandId, mem[0]!.id, ownerId]);
     await audit(tx, brandId, { type: "user", id: ownerId }, { entity: "brands", entityId: brandId, action: "create", newValue: { name: input.brand.name, slug, package: input.brand.packageId ?? "starter" } });
+    // Every brand starts with one simple pipeline, so leads have somewhere to go from day one.
+    await addPipeline(tx, brandId, "basic", { type: "user", id: ownerId });
     return { brandId, ownerId, membershipId: mem[0]!.id, hqUnitId: hq[0]!.id };
   });
 }

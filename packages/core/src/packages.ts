@@ -18,6 +18,7 @@ const COUNTERS: Record<string, string> = {
   users: "SELECT count(*)::int AS n FROM memberships WHERE brand_id = $1 AND active",
   branches: "SELECT count(*)::int AS n FROM units WHERE brand_id = $1 AND status <> 'closed' AND type <> 'hq'",
   countries: "SELECT count(*)::int AS n FROM countries WHERE brand_id = $1 AND status <> 'closed'",
+  pipelines: "SELECT count(*)::int AS n FROM pipelines WHERE brand_id = $1 AND active",
 };
 
 export class LimitReached extends Error {

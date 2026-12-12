@@ -1,0 +1,312 @@
+// Leads: pipelines from templates, sources with secret links, intake (with merging of repeat
+// enquiries and routing to a person), stage moves and notes. Every change writes an audit row and a
+// lead event in the same transaction as the change.
+import type { Tx } from "./db";
+import { audit, type Actor } from "./audit";
+import { assertWithinLimit } from "./packages";
+
+// ---------- phones and emails ----------
+
+/**
+ * A phone as digits with the country code (60123456789). Accepts +60 12-345 6789, 0060…, 012-345 6789
+ * (local, using the country's calling code) and 60123456789. Returns null if it cannot be a phone number.
+ */
+export function normalisePhone(raw: string | null | undefined, callingCode: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  let d = trimmed.replace(/[^0-9]/g, "");
+  if (!d) return null;
+  if (trimmed.startsWith("+")) { /* already international */ }
+  else if (d.startsWith("00")) d = d.slice(2);
+  else if (d.startsWith(callingCode) && d.length >= callingCode.length + 7) { /* already has the code */ }
+  else if (d.startsWith("0")) d = callingCode + d.slice(1);
+  else d = callingCode + d;
+  return /^[0-9]{8,15}$/.test(d) ? d : null;
+}
+
+export function normaliseEmail(raw: string | null | undefined): string | null {
+  const e = raw?.trim().toLowerCase();
+  return e && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null;
+}
+
+// ---------- pipeline templates ----------
+
+export interface StageTemplate { key: string; name: string; ownerRole?: string; requiredFields?: string[]; outcome?: "open" | "won" | "lost" }
+export interface FieldTemplate { key: string; label: string; type?: "text" | "number" | "date" | "choice" | "file" | "money"; choices?: string[]; sensitive?: boolean }
+export interface PipelineTemplate { key: string; name: string; stages: StageTemplate[]; fields: FieldTemplate[] }
+
+const LOST: StageTemplate = { key: "lost", name: "Not going ahead", outcome: "lost" };
+
+export const PIPELINE_TEMPLATES: Record<string, PipelineTemplate> = {
+  /** Every new brand starts with this one. */
+  basic: {
+    key: "leads", name: "Leads",
+    stages: [
+      { key: "new", name: "New", ownerRole: "sales" }, { key: "contacted", name: "Contacted", ownerRole: "sales" },
+      { key: "qualified", name: "Qualified", ownerRole: "sales" }, { key: "won", name: "Won", outcome: "won" }, LOST,
+    ],
+    fields: [{ key: "enquiry", label: "Enquiry message" }],
+  },
+  /** CIY.Club: people interested in a licence (sublicensees). */
+  ciyclub_b2b: {
+    key: "b2b", name: "Licensing (B2B)",
+    stages: [
+      { key: "new", name: "New", ownerRole: "sales" }, { key: "contacted", name: "Contacted", ownerRole: "sales" },
+      { key: "engaged", name: "Engaged", ownerRole: "sales" }, { key: "presentation_booked", name: "Presentation booked", ownerRole: "sales" },
+      { key: "presentation_done", name: "Presentation done", ownerRole: "sales" }, { key: "proposal_requested", name: "Proposal requested", ownerRole: "sales" },
+      { key: "proposal_sent", name: "Proposal sent", ownerRole: "sales", requiredFields: ["proposal_file", "proposal_amount"] },
+      { key: "booking_fee_received", name: "Booking fee received", ownerRole: "sales" },
+      { key: "signed", name: "Signed", ownerRole: "ops", outcome: "won" }, LOST,
+    ],
+    fields: [
+      { key: "business_opportunity", label: "Business opportunity of interest" }, { key: "investment_level", label: "Investment level" },
+      { key: "funding_plan", label: "Funding plan" }, { key: "start_timeline", label: "Start timeline" },
+      { key: "background", label: "Background" }, { key: "decision_maker", label: "Decision maker" },
+      { key: "preferred_location", label: "Preferred city or state" }, { key: "reason_for_interest", label: "Reason for interest" },
+      { key: "date_of_birth", label: "Date of birth", type: "date" }, { key: "city", label: "City" }, { key: "state", label: "State" },
+      { key: "postcode", label: "Postcode" },
+      { key: "proposal_file", label: "Proposal (PDF)", type: "file" },
+      { key: "proposal_amount", label: "Proposal amount", type: "money", sensitive: true },
+    ],
+  },
+  /** CIY.Club: parents enquiring about classes and trial classes. */
+  ciyclub_b2c: {
+    key: "b2c", name: "Parents (B2C)",
+    stages: [
+      { key: "new", name: "New", ownerRole: "sales" }, { key: "contacted", name: "Contacted", ownerRole: "sales" },
+      { key: "trial_booked", name: "Trial booked", ownerRole: "sales" }, { key: "trial_done", name: "Trial done", ownerRole: "sales" },
+      { key: "enrolled", name: "Enrolled", ownerRole: "sales", outcome: "won" }, LOST,
+    ],
+    fields: [
+      { key: "child_name", label: "Child's name" }, { key: "child_age", label: "Child's age", type: "number" },
+      { key: "interest", label: "Interest" }, { key: "postcode", label: "Postcode" }, { key: "area", label: "Area or town" },
+      { key: "state", label: "State" }, { key: "preferred_day", label: "Preferred day or time" }, { key: "enquiry", label: "Enquiry message" },
+    ],
+  },
+  /** CIY.Club: people applying to be coaches. Handled by Operations. */
+  ciyclub_coach: {
+    key: "coach", name: "Coach applications",
+    stages: [
+      { key: "new", name: "New", ownerRole: "ops" }, { key: "contacted", name: "Contacted", ownerRole: "ops" },
+      { key: "interview", name: "Interview", ownerRole: "ops" }, { key: "offered", name: "Offered", ownerRole: "ops" },
+      { key: "joined", name: "Joined", ownerRole: "ops", outcome: "won" }, LOST,
+    ],
+    fields: [{ key: "postcode", label: "Postcode" }, { key: "area", label: "Area or town" }, { key: "state", label: "State" }],
+  },
+};
+
+/** Adds a pipeline from a template (or returns the existing one with that key). Counts against the package. */
+export async function addPipeline(tx: Tx, brandId: string, templateId: keyof typeof PIPELINE_TEMPLATES | string, actor: Actor): Promise<string> {
+  const t = PIPELINE_TEMPLATES[templateId];
+  if (!t) throw new Error(`Unknown pipeline template ${templateId}`);
+  const existing = await tx.query<{ id: string }>("SELECT id FROM pipelines WHERE brand_id = $1 AND key = $2", [brandId, t.key]);
+  if (existing[0]) return existing[0].id;
+  await assertWithinLimit(tx, brandId, "pipelines");
+  const position = ((await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM pipelines WHERE brand_id = $1", [brandId]))[0]?.n ?? 0) + 1;
+  const id = crypto.randomUUID();
+  await tx.query("INSERT INTO pipelines (id, brand_id, key, name, position) VALUES ($1, $2, $3, $4, $5)", [id, brandId, t.key, t.name, position]);
+  for (const [i, s] of t.stages.entries()) {
+    await tx.query(
+      "INSERT INTO stages (brand_id, pipeline_id, key, name, position, owner_role, required_fields, outcome) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [brandId, id, s.key, s.name, i + 1, s.ownerRole ?? null, s.requiredFields ?? [], s.outcome ?? "open"]);
+  }
+  for (const [i, f] of t.fields.entries()) {
+    await tx.query(
+      "INSERT INTO pipeline_fields (brand_id, pipeline_id, key, label, type, choices, sensitive, position) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [brandId, id, f.key, f.label, f.type ?? "text", f.choices ?? [], f.sensitive ?? false, i + 1]);
+  }
+  await audit(tx, brandId, actor, { entity: "pipeline", entityId: id, action: "create", newValue: { template: templateId, key: t.key } });
+  return id;
+}
+
+// ---------- sources and secret links ----------
+
+export interface NewSource {
+  key: string; name: string; kind: "form" | "meta_lead_ads" | "import" | "manual" | "chat";
+  pipelineKey: string; countryCode?: string | null; unitId?: string | null; ownerRole?: string | null; site?: string | null;
+}
+
+export async function addSource(tx: Tx, brandId: string, s: NewSource, actor: Actor): Promise<string> {
+  const p = await tx.query<{ id: string }>("SELECT id FROM pipelines WHERE brand_id = $1 AND key = $2", [brandId, s.pipelineKey]);
+  if (!p[0]) throw new Error(`No pipeline ${s.pipelineKey}`);
+  const id = crypto.randomUUID();
+  await tx.query(
+    `INSERT INTO lead_sources (id, brand_id, key, name, kind, pipeline_id, country_code, unit_id, owner_role, site)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [id, brandId, s.key, s.name, s.kind, p[0].id, s.countryCode ?? null, s.unitId ?? null, s.ownerRole ?? null, s.site ?? null]);
+  await audit(tx, brandId, actor, { entity: "lead_source", entityId: id, action: "create", newValue: { key: s.key, kind: s.kind, pipeline: s.pipelineKey } });
+  return id;
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function newToken(): string {
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Makes (or replaces) a source's secret link. The token is returned once, to be shown once; only its
+ * hash is stored, so the old link stops working at once.
+ */
+export async function newSourceLink(tx: Tx, brandId: string, sourceId: string, actor: Actor): Promise<string> {
+  const token = newToken();
+  const r = await tx.query<{ id: string }>(
+    `UPDATE lead_sources SET link_hash = $3, link_hint = $4, link_created_at = now(), link_created_by = $5
+      WHERE brand_id = $1 AND id = $2 RETURNING id`,
+    [brandId, sourceId, await sha256Hex(token), token.slice(-4), actor.type === "user" ? actor.id ?? null : null]);
+  if (!r[0]) throw new Error("Source not found");
+  await audit(tx, brandId, actor, { entity: "lead_source", entityId: sourceId, action: "new_link", newValue: { hint: token.slice(-4) } });
+  return token;
+}
+
+/** Which brand and source a secret link belongs to, or null. Safe to call before any brand is chosen. */
+export async function sourceForToken(tx: Tx, token: string): Promise<{ sourceId: string; brandId: string } | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const r = await tx.query<{ source_id: string; brand_id: string }>("SELECT source_id, brand_id FROM source_for_link($1)", [await sha256Hex(token)]);
+  return r[0] ? { sourceId: r[0].source_id, brandId: r[0].brand_id } : null;
+}
+
+// ---------- intake ----------
+
+export interface IncomingLead {
+  sourceId: string;
+  name?: string | null; phone?: string | null; email?: string | null;
+  countryCode?: string | null;                 // if the form asked for it
+  fields?: Record<string, unknown>;            // keys of the pipeline's fields; anything else goes to fields.extra
+}
+export interface IntakeResult { leadId: string; outcome: "created" | "merged" }
+
+export class IntakeRejected extends Error {}
+
+/** Picks the person: someone with the role in that branch or country (or brand-wide), with the fewest open leads; else the brand owner. */
+async function chooseOwner(tx: Tx, brandId: string, role: string | null, country: string, unitId: string | null): Promise<string | null> {
+  if (role) {
+    const r = await tx.query<{ id: string }>(
+      `SELECT m.id FROM memberships m
+         JOIN role_assignments a ON a.membership_id = m.id AND a.role_id = $2 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= current_date)
+        WHERE m.brand_id = $1 AND m.active
+          AND (a.scope_type = 'brand' OR (a.scope_type = 'country' AND a.scope_id = $3) OR (a.scope_type = 'unit' AND a.scope_id = $4))
+        ORDER BY (a.scope_type = 'unit') DESC, (a.scope_type = 'country') DESC,
+                 (SELECT count(*) FROM leads l WHERE l.brand_id = $1 AND l.owner_membership_id = m.id AND l.outcome = 'open'), m.created_at
+        LIMIT 1`, [brandId, role, country, unitId ?? ""]);
+    if (r[0]) return r[0].id;
+  }
+  const owner = await tx.query<{ id: string }>("SELECT id FROM memberships WHERE brand_id = $1 AND is_owner AND active ORDER BY created_at LIMIT 1", [brandId]);
+  return owner[0]?.id ?? null;
+}
+
+export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, actor: Actor): Promise<IntakeResult> {
+  const src = (await tx.query<{ id: string; pipeline_id: string; country_code: string | null; unit_id: string | null; owner_role: string | null; active: boolean }>(
+    "SELECT id, pipeline_id, country_code, unit_id, owner_role, active FROM lead_sources WHERE brand_id = $1 AND id = $2", [brandId, input.sourceId]))[0];
+  if (!src || !src.active) throw new IntakeRejected("Unknown or closed lead source");
+
+  const brand = (await tx.query<{ head_country: string | null }>("SELECT head_country FROM brands WHERE id = $1", [brandId]))[0];
+  const wanted = input.countryCode?.trim().toUpperCase() || src.country_code || brand?.head_country || "";
+  const country = (await tx.query<{ code: string; calling_code: string }>(
+    "SELECT code, calling_code FROM countries WHERE brand_id = $1 AND code = $2 AND status <> 'closed'", [brandId, wanted]))[0]
+    ?? (await tx.query<{ code: string; calling_code: string }>(
+      "SELECT code, calling_code FROM countries WHERE brand_id = $1 AND code = $2", [brandId, brand?.head_country ?? ""]))[0];
+  if (!country) throw new IntakeRejected("The brand has no country for this lead");
+
+  const phone = normalisePhone(input.phone, country.calling_code);
+  const email = normaliseEmail(input.email);
+  if (!phone && !email) throw new IntakeRejected("A phone number or an email is needed");
+
+  const known = new Set((await tx.query<{ key: string }>("SELECT key FROM pipeline_fields WHERE pipeline_id = $1", [src.pipeline_id])).map((f) => f.key));
+  const fields: Record<string, unknown> = {};
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input.fields ?? {})) {
+    if (v === null || v === undefined || v === "") continue;
+    (known.has(k) ? fields : extra)[k] = typeof v === "string" ? v.trim().slice(0, 4000) : v;
+  }
+  if (Object.keys(extra).length) fields.extra = extra;
+  const name = (input.name ?? "").trim().slice(0, 200);
+
+  // A repeat enquiry joins the open lead for the same person in the same pipeline.
+  const match = (await tx.query<{ id: string; name: string; phone: string | null; email: string | null; fields: Record<string, unknown> }>(
+    `SELECT id, name, phone, email, fields FROM leads
+      WHERE brand_id = $1 AND pipeline_id = $2 AND outcome = 'open' AND ((phone = $3) OR (email = $4))
+      ORDER BY created_at LIMIT 1 FOR UPDATE`, [brandId, src.pipeline_id, phone, email]))[0];
+
+  if (match) {
+    // Fill gaps only: what the team already has is never overwritten by a form.
+    const merged = { ...fields, ...match.fields };
+    const priorExtra = (match.fields.extra ?? {}) as Record<string, unknown>;
+    if (fields.extra || match.fields.extra) merged.extra = { ...(fields.extra as object), ...priorExtra };
+    await tx.query(
+      `UPDATE leads SET name = CASE WHEN name = '' THEN $3 ELSE name END, phone = coalesce(phone, $4), email = coalesce(email, $5),
+              fields = $6, last_activity_at = now(), updated_at = now() WHERE brand_id = $1 AND id = $2`,
+      [brandId, match.id, name, phone, email, JSON.stringify(merged)]);
+    await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'repeat_enquiry', $3, $4, $5)",
+      [brandId, match.id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, name, phone, email, fields })]);
+    await audit(tx, brandId, actor, { entity: "lead", entityId: match.id, action: "repeat_enquiry", newValue: { source_id: src.id } });
+    return { leadId: match.id, outcome: "merged" };
+  }
+
+  const first = (await tx.query<{ id: string; owner_role: string | null }>(
+    "SELECT id, owner_role FROM stages WHERE pipeline_id = $1 ORDER BY position LIMIT 1", [src.pipeline_id]))[0];
+  if (!first) throw new IntakeRejected("The pipeline has no stages");
+  const owner = await chooseOwner(tx, brandId, src.owner_role ?? first.owner_role, country.code, src.unit_id);
+  const id = crypto.randomUUID();
+  await tx.query(
+    `INSERT INTO leads (id, brand_id, pipeline_id, stage_id, country_code, unit_id, owner_membership_id, source_id, name, phone, email, fields)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    [id, brandId, src.pipeline_id, first.id, country.code, src.unit_id, owner, src.id, name, phone, email, JSON.stringify(fields)]);
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'arrived', $3, $4, $5)",
+    [brandId, id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, owner_membership_id: owner })]);
+  await audit(tx, brandId, actor, { entity: "lead", entityId: id, action: "create", newValue: { source_id: src.id, country: country.code, owner } });
+  return { leadId: id, outcome: "created" };
+}
+
+// ---------- working a lead ----------
+
+export class MissingFields extends Error {
+  constructor(public fields: string[]) { super(`Fill in first: ${fields.join(", ")}`); }
+}
+
+export async function moveStage(tx: Tx, brandId: string, leadId: string, stageKey: string, actor: Actor): Promise<void> {
+  const lead = (await tx.query<{ pipeline_id: string; stage_id: string; fields: Record<string, unknown> }>(
+    "SELECT pipeline_id, stage_id, fields FROM leads WHERE brand_id = $1 AND id = $2 FOR UPDATE", [brandId, leadId]))[0];
+  if (!lead) throw new Error("Lead not found");
+  const to = (await tx.query<{ id: string; required_fields: string[]; outcome: "open" | "won" | "lost" }>(
+    "SELECT id, required_fields, outcome FROM stages WHERE pipeline_id = $1 AND key = $2", [lead.pipeline_id, stageKey]))[0];
+  if (!to) throw new Error(`No stage ${stageKey} in this pipeline`);
+  if (to.id === lead.stage_id) return;
+  const missing = to.required_fields.filter((k) => lead.fields[k] === undefined || lead.fields[k] === null || lead.fields[k] === "");
+  if (missing.length) throw new MissingFields(missing);
+  await tx.query("UPDATE leads SET stage_id = $3, outcome = $4, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2",
+    [brandId, leadId, to.id, to.outcome]);
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'stage', $3, $4, $5)",
+    [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ from: lead.stage_id, to: to.id, key: stageKey })]);
+  await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "stage", field: "stage_id", oldValue: lead.stage_id, newValue: to.id });
+}
+
+export async function addNote(tx: Tx, brandId: string, leadId: string, text: string, actor: Actor): Promise<void> {
+  const t = text.trim();
+  if (!t) return;
+  const r = await tx.query<{ id: string }>("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2 RETURNING id", [brandId, leadId]);
+  if (!r[0]) throw new Error("Lead not found");
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'note', $3, $4, $5)",
+    [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ text: t.slice(0, 4000) })]);
+  await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "note" });
+}
+
+export async function setLeadField(tx: Tx, brandId: string, leadId: string, key: string, value: unknown, actor: Actor): Promise<void> {
+  const lead = (await tx.query<{ pipeline_id: string; fields: Record<string, unknown> }>(
+    "SELECT pipeline_id, fields FROM leads WHERE brand_id = $1 AND id = $2 FOR UPDATE", [brandId, leadId]))[0];
+  if (!lead) throw new Error("Lead not found");
+  const known = await tx.query<{ key: string }>("SELECT key FROM pipeline_fields WHERE pipeline_id = $1 AND key = $2", [lead.pipeline_id, key]);
+  if (!known[0]) throw new Error(`No field ${key} in this pipeline`);
+  const old = lead.fields[key];
+  const fields = { ...lead.fields, [key]: value };
+  if (value === null || value === "") delete fields[key];
+  await tx.query("UPDATE leads SET fields = $3, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2",
+    [brandId, leadId, JSON.stringify(fields)]);
+  await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'field', $3, $4, $5)",
+    [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ key })]);
+  await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "update", field: `fields.${key}`, oldValue: old ?? null, newValue: value ?? null });
+}

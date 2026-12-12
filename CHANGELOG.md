@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased: Phase 1 foundation
+## Unreleased: Phase 2 lead intake (in progress)
+
+- Leads data model (migration 0006): pipelines, stages, fields, lead sources with secret links, leads, append-only lead timeline; all behind the brand wall.
+- Every brand gets a first pipeline; migration 0007 gave one to brands created earlier. CIY.Club's licensing, parents and coach pipelines are templates.
+- Intake rules: phone numbers stored as digits with country code, repeat enquiries merge into the open lead and only fill gaps, routing to the least busy person with the right role.
+
+## Phase 1 foundation
 
 - Brands, brand groups, countries, units, memberships and scoped roles with row-level security on every brand table.
 - Packages as data: Starter (free forever), Business, Network, Global, with feature flags and user/branch/country limits.
