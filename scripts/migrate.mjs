@@ -1,6 +1,6 @@
 // Applies database migrations to a real Neon branch.
 // Usage: MIGRATION_DATABASE_URL=<owner connection string, from your password manager> node scripts/migrate.mjs
-// Uses the owner role (it creates tables); the app itself connects as rakancode_web.
+// Uses the owner role (it creates tables); the app itself connects as rakancode_crm_web.
 import postgres from "postgres";
 import { migrate } from "../packages/db/src/migrate.ts";
 
@@ -14,9 +14,9 @@ const runner = {
 try {
   const applied = await migrate(runner);
   console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Already up to date.");
-  const [app] = await sql`SELECT rolbypassrls FROM pg_roles WHERE rolname = 'rakancode_web'`;
-  if (!app) console.warn("Warning: role rakancode_web does not exist on this branch yet (see docs/setup/staging.md).");
-  else if (app.rolbypassrls) { console.error("STOP: rakancode_web can bypass row-level security. Fix the role before deploying."); process.exitCode = 1; }
+  const [app] = await sql`SELECT rolbypassrls FROM pg_roles WHERE rolname = 'rakancode_crm_web'`;
+  if (!app) console.warn("Warning: role rakancode_crm_web does not exist on this branch yet (see docs/setup/staging.md).");
+  else if (app.rolbypassrls) { console.error("STOP: rakancode_crm_web can bypass row-level security. Fix the role before deploying."); process.exitCode = 1; }
 } finally {
   await sql.end();
 }

@@ -2,10 +2,12 @@
 
 Secrets are entered by a person, never pasted into code, commits or chat.
 
-1. **App role on the Neon staging branch.** In the Neon console (branch `staging`, database `rakancode`), as the owner (`rakancode_app`), run with your own generated password:
-   `CREATE ROLE rakancode_web LOGIN NOBYPASSRLS PASSWORD '<new password>';`
-   Keep the password in your password manager.
-2. **Migrations.** From a laptop: `MIGRATION_DATABASE_URL='<staging owner connection string>' pnpm db:migrate`. It stops if `rakancode_web` can bypass row-level security.
-3. **Hyperdrive.** Never point it at `rakancode_app`: that role bypasses row-level security. Cloudflare dashboard → Hyperdrive → Create, name `rakancode-staging`, using the staging connection string for `rakancode_web` (not the owner). Put the new id in `apps/web/wrangler.jsonc` (env `staging`, replacing `REPLACE_WITH_STAGING_HYPERDRIVE_ID`).
+Names on every Neon branch: database `rakancode_crm`; owner role `rakancode_crm_owner` (database updates only, can bypass row-level security); app role `rakancode_crm_web` (what the site uses, cannot bypass). Both roles and the database already exist on `live` and `staging`.
+
+1. **Passwords.** In the Neon console, branch `staging` → Roles → `rakancode_crm_owner` → Reset password, and save the new one in your password manager. Then open the SQL Editor (branch `staging`, database `rakancode_crm`) and switch on sign-in for the app role with a password you generate:
+   `ALTER ROLE rakancode_crm_web LOGIN PASSWORD '<new password>';`
+   Save it in your password manager too.
+2. **Migrations.** From a laptop: `MIGRATION_DATABASE_URL='<staging owner connection string>' pnpm db:migrate`. It stops if `rakancode_crm_web` can bypass row-level security.
+3. **Hyperdrive.** Never point it at `rakancode_crm_owner`: that role bypasses row-level security. Cloudflare dashboard → Hyperdrive → Create, name `rakancode-staging`, using the staging connection string for `rakancode_crm_web` (not the owner). Put the new id in `apps/web/wrangler.jsonc` (env `staging`, replacing `REPLACE_WITH_STAGING_HYPERDRIVE_ID`).
 4. **Sign-in secret.** `cd apps/web && npx wrangler secret put BETTER_AUTH_SECRET --env staging` and paste a long random value (for example from `openssl rand -hex 32`).
 5. **Deploy.** `pnpm --filter @rakancode/web deploy:staging`, then sign up on the staging address and check Mika's Desk.
