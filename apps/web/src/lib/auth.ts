@@ -11,6 +11,8 @@ export function auth() {
   const env = appEnv();
   return betterAuth({
     baseURL: env.APP_URL,
+    // Every address this deployment answers on (one per brand domain, plus the workers.dev backup).
+    trustedOrigins: [env.APP_URL, ...(env.TRUSTED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean)],
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzleDb(), {
       provider: "pg",

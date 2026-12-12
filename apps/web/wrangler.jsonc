@@ -14,7 +14,19 @@
   "env": {
     "staging": {
       "name": "rakancode-crm-staging",
-      "vars": { "ENVIRONMENT": "staging", "APP_URL": "https://rakancode-crm-staging.ciyclubapp.workers.dev" },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "APP_URL": "https://crm-staging.rakancode.com",
+        "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev"
+      },
+      // New addresses only (checked unused on 12 Dec 2026). Cloudflare creates their DNS records and
+      // certificates; it refuses rather than overwrite a record that already exists.
+      "routes": [
+        { "pattern": "crm-staging.rakancode.com", "custom_domain": true },
+        { "pattern": "crm-staging.ciyclub.app", "custom_domain": true }
+      ],
+      // Keep the workers.dev address as a backup (it switches off by default once routes are set).
+      "workers_dev": true,
       // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "9b39b4373cf549f4b74658b84df57cae" }]
     }

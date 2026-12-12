@@ -10,5 +10,13 @@ Names on every Neon branch: database `rakancode_crm`; owner role `rakancode_crm_
 2. **Migrations.** (Done for staging on 12 Dec 2026: 0001 to 0005.) From a laptop: `MIGRATION_DATABASE_URL='<staging owner connection string>' pnpm db:migrate`. It stops if `rakancode_crm_web` can bypass row-level security.
 3. **Hyperdrive.** Never point it at `rakancode_crm_owner`: that role bypasses row-level security. Cloudflare dashboard → Hyperdrive → Create, name `rakancode-crm-staging` (live: `rakancode-crm-live`), using the staging connection string for `rakancode_crm_web` (not the owner). (Done for staging on 12 Dec 2026, caching off: id `9b39b4373cf549f4b74658b84df57cae` is in `apps/web/wrangler.jsonc`.)
 4. **Sign-in secret.** `cd apps/web && npx wrangler secret put BETTER_AUTH_SECRET --env staging` and paste a long random value (for example from `openssl rand -hex 32`).
-5. **Automatic deploys.** Every merge to `main` deploys staging from GitHub Actions once CI passes. One-time: create a Cloudflare API token (My Profile → API Tokens → template "Edit Cloudflare Workers", account Ciyclubapp@gmail.com's Account) and add it in GitHub → repo Settings → Environments → `staging` → secret `CLOUDFLARE_API_TOKEN`. Paste it there only.
+5. **Automatic deploys.** Every merge to `main` deploys staging from GitHub Actions once CI passes. One-time: create a Cloudflare API token (My Profile → API Tokens → template "Edit Cloudflare Workers", account Ciyclubapp@gmail.com's Account) and add it in GitHub → repo Settings → Environments → `staging` → secret `CLOUDFLARE_API_TOKEN`. Paste it there only. The token may attach addresses (Workers Routes: Edit, Zone: Read) on `rakancode.com` and `ciyclub.app` only.
 6. **Deploy by hand (if needed).** `pnpm --filter @rakancode/web deploy:staging`, then sign up on https://rakancode-crm-staging.ciyclubapp.workers.dev and check Mika's Desk.
+
+## Staging addresses
+
+- https://crm-staging.rakancode.com (main address, `APP_URL`)
+- https://crm-staging.ciyclub.app (CIY.Club side)
+- https://rakancode-crm-staging.ciyclubapp.workers.dev (backup)
+
+Live will be crm.rakancode.com and crm.ciyclub.app. All four names were checked unused on 12 Dec 2026; Cloudflare refuses rather than overwrite an existing DNS record, so adding them cannot disturb anything already running.
