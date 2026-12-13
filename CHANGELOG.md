@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Branded sign-in by web address
+
+- A brand's own web addresses (migration 0015, added by the Master Admin in Platform → brand → Web addresses, with a reason, audited). Sign-in, forgot password, reset, join and sign-up pages at that address show the brand's logo, name and colour; signing in there opens that brand. Only for packages with their own web address (Network and Global); the public lookup returns name, logo and colour only.
+- Sign-in page: mobile first; "Forgot password?" and "New here? Start free" on one line at the right.
+
 ## Unreleased: Brand settings (white label)
 
 - Settings → Brand: brand name, logo (PNG/JPEG/WebP, shrunk to 256 px in the browser; SVG refused because it can carry script), brand colour (8 presets or any colour), website, contact email and number, with a live preview. Needs "Brand settings" permission (owners always); every change is audited (migration 0014).

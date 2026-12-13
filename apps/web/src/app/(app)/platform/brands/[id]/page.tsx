@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { listBrands, listPackages, numbersForConsole } from "@rakancode/core";
+import { listBrands, listPackages, numbersForConsole, listWebAddresses } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
-import { PackageForm, StatusForm, SupportVisit, WhatsAppNumbers } from "./BrandForms";
+import { PackageForm, StatusForm, SupportVisit, WhatsAppNumbers, WebAddresses } from "./BrandForms";
 
 function summary(limits: Record<string, number | string | null>): string {
   const n = (k: string, word: string) => (limits[k] === null || limits[k] === undefined ? `unlimited ${word}` : `${limits[k]} ${word}`);
@@ -17,6 +17,8 @@ export default async function PlatformBrand({ params }: { params: Promise<{ id: 
   const b = brands.find((x) => x.id === id);
   if (!b) notFound();
   const wa = await numbersForConsole(db, c.user.id, b.id);
+  const hosts = (await listWebAddresses(db, c.user.id, b.id)).map((w) => w.host);
+  const included = packages.find((p) => p.id === b.package_id)?.features.includes("own_web_address") ?? false;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820 }}>
       <a href="/platform" className="muted" style={{ textDecoration: "none" }}>← All brands</a>
@@ -26,6 +28,7 @@ export default async function PlatformBrand({ params }: { params: Promise<{ id: 
       </div>
       <PackageForm brandId={b.id} current={b.package_id} packages={packages.map((p) => ({ id: p.id, name: p.name, summary: summary(p.limits) }))} />
       <StatusForm brandId={b.id} current={b.status} />
+      <WebAddresses brandId={b.id} hosts={hosts} included={included} />
       <WhatsAppNumbers brandId={b.id} numbers={wa.numbers} pipelines={wa.pipelines} />
       <SupportVisit brandId={b.id} brandName={b.name} />
     </div>

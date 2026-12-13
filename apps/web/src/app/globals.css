@@ -121,3 +121,11 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pill:disabled { opacity: 0.45; }
 .ibx-panel .field select { min-height: 2.6rem; }
+
+/* Pages before sign-in: mobile first (full width on phones, a centred card on larger screens). */
+.auth { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1.2rem; padding: 2rem 1rem; }
+.auth > .card, .auth > form.card { width: 100%; max-width: 26rem; }
+.auth-brand { display: flex; align-items: center; gap: 0.7rem; font-weight: 800; font-size: 1.3rem; }
+.auth-mark { width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.4rem 1.2rem; font-size: 0.93rem; }
+@media (min-width: 761px) { .auth { justify-content: center; } }

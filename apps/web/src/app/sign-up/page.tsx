@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { database } from "@/lib/db";
 import { COUNTRIES } from "@/lib/countries";
 import { PhoneInput } from "@/components/PhoneInput";
+import { AuthFrame } from "@/components/AuthFrame";
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "brand";
@@ -54,7 +55,7 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
   const { error } = await searchParams;
   const session = await auth().api.getSession({ headers: await headers() });
   return (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <AuthFrame>
       <form action={signUp} className="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", gap: 14 }}>
         <h1 style={{ margin: 0, fontSize: 22 }}>Start Rakancode free</h1>
         <p className="muted" style={{ margin: 0 }}>Starter is free forever. Upgrade any time.</p>
@@ -72,6 +73,6 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
         <button className="btn primary" type="submit">Create my workspace</button>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>Already have an account? <a href="/sign-in">Sign in</a></p>
       </form>
-    </main>
+    </AuthFrame>
   );
 }

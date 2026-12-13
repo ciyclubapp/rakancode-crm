@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { withBrand, loadAccess, brandPackage, effectiveMenus, visibleCountries, can, type MenuKey, type AccessContext } from "@rakancode/core";
 import { auth } from "./auth";
 import { database } from "./db";
+import { hostBrand } from "./hostBrand";
 
 export interface BrandSummary { id: string; name: string; slug: string; status: string }
 export interface AppContext {
@@ -48,7 +49,9 @@ export async function requireContext(): Promise<AppContext> {
     const past = await withBrand(db, { userId: user.id }, (tx) => tx.query("SELECT 1 FROM memberships WHERE user_id = $1 LIMIT 1", [user.id]));
     redirect(past.length ? "/no-team" : "/sign-up?step=brand");
   }
-  const chosen = brands.find((b) => b.id === jar.get("rc_brand")?.value) ?? brands[0]!;
+  // On a brand's own address (e.g. crm.ciyclub.app) that brand opens, if this person belongs to it.
+  const onHost = await hostBrand();
+  const chosen = brands.find((b) => b.id === onHost?.brandId) ?? brands.find((b) => b.id === jar.get("rc_brand")?.value) ?? brands[0]!;
 
   return withBrand(db, { brandId: chosen.id, userId: user.id }, async (tx) => {
     const access = await loadAccess(tx, chosen.id, user.id, todayInMalaysia());

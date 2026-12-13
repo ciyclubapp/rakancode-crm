@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, type BrandDetail } from "@rakancode/core";
+import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, WebAddressError, type BrandDetail } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
 
@@ -61,4 +61,27 @@ export async function numberStatusAction(brandId: string, channelAccountId: stri
   await setNumberStatus(database(), c.user.id, brandId, channelAccountId, String(form.get("status") ?? "") as "active", reason);
   revalidatePath(`/platform/brands/${brandId}`);
   return { ok: true, message: "Saved." };
+}
+
+export async function addWebAddressAction(brandId: string, _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason." };
+  try {
+    const host = await addWebAddress(database(), c.user.id, brandId, String(form.get("host") ?? ""), reason);
+    revalidatePath(`/platform/brands/${brandId}`);
+    return { ok: true, message: `Added ${host}. It must also point at this app in Cloudflare.` };
+  } catch (e) {
+    if (e instanceof WebAddressError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+export async function removeWebAddressAction(brandId: string, host: string, _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason." };
+  await removeWebAddress(database(), c.user.id, brandId, host, reason);
+  revalidatePath(`/platform/brands/${brandId}`);
+  return { ok: true, message: "Removed." };
 }

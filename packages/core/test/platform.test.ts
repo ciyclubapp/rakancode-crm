@@ -116,3 +116,33 @@ describe("brand look (white label)", () => {
     expect(accentPalette(null).accent).toBe("#0F766E");
   });
 });
+
+describe("brand web addresses", () => {
+  it("only the Master Admin adds them; before sign-in the address shows the brand's public look", async () => {
+    const { addWebAddress, removeWebAddress, lookForHost, listWebAddresses, WebAddressError, createBrand, withBrand, withPlatform, updateBrandLook } = await import("../src");
+    const { makeDb } = await import("./db");
+    const db = await makeDb();
+    const b = await createBrand(db, { owner: { email: "host@x.test", name: "Host Owner" }, brand: { name: "Host Co", slug: "host-co", headCountry: { code: "MY", name: "Malaysia", callingCode: "60" } } });
+    const masterId = crypto.randomUUID();
+    await withBrand(db, { userId: masterId }, async (tx) => {
+      await tx.query("SELECT set_config('app.platform', 'master', true)");
+      await tx.query("INSERT INTO users (id, email, name, platform_role) VALUES ($1, 'm-host@rakancode.test', 'Admin', 'master')", [masterId]);
+    });
+    await withBrand(db, { brandId: b.brandId, userId: b.ownerId }, (tx) => updateBrandLook(tx, b.brandId, { name: "Host Co", logo: null, accentColor: "#0EA5E9", website: null, contactEmail: null, contactPhone: null, callingCode: "60" }, { type: "user", id: b.ownerId }));
+    expect(await addWebAddress(db, masterId, b.brandId, "https://CRM.Host.example/sign-in", "Set up their address")).toBe("crm.host.example");
+    // The owner can't add addresses themselves.
+    await expect(withBrand(db, { brandId: b.brandId, userId: b.ownerId }, (tx) => tx.query("INSERT INTO brand_web_addresses (host, brand_id) VALUES ('x.host.example', $1)", [b.brandId]))).rejects.toThrow(/platform owner/);
+    // Starter has no own web address: nothing shows yet.
+    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example"))).toBeNull();
+    await withPlatform(db, { masterId, brandId: b.brandId, mode: "write", reason: "upgrade" }, (tx) => tx.query("UPDATE brands SET package_id = 'global' WHERE id = $1", [b.brandId]));
+    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example:443"))).toEqual({ brandId: b.brandId, name: "Host Co", logo: null, accentColor: "#0EA5E9" });
+    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.rakancode.com"))).toBeNull();
+    // Nobody can read the table itself without a brand.
+    expect(await withBrand(db, {}, (tx) => tx.query("SELECT * FROM brand_web_addresses"))).toHaveLength(0);
+    await expect(addWebAddress(db, masterId, b.brandId, "crm.host.example", "again")).rejects.toBeInstanceOf(WebAddressError);
+    await expect(addWebAddress(db, masterId, b.brandId, "not an address", "bad")).rejects.toBeInstanceOf(WebAddressError);
+    expect((await listWebAddresses(db, masterId, b.brandId)).map((w) => w.host)).toEqual(["crm.host.example"]);
+    await removeWebAddress(db, masterId, b.brandId, "crm.host.example", "test done");
+    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example"))).toBeNull();
+  });
+});

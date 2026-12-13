@@ -14,3 +14,4 @@ export * from "./rateLimit";
 export * from "./whatsapp";
 export * from "./whatsappApi";
 export * from "./brandLook";
+export * from "./webAddresses";

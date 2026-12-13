@@ -1,3 +1,4 @@
+import { AuthFrame } from "@/components/AuthFrame";
 // Joining a team from an invitation link: set a password (or sign in), check details, join.
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -52,7 +53,7 @@ export default async function Join({ params, searchParams }: { params: Promise<{
   const session = await auth().api.getSession({ headers: await headers() });
   const box = { width: "100%", maxWidth: 460, display: "flex", flexDirection: "column" as const, gap: 14 };
   const page = (body: React.ReactNode) => (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>{body}</main>
+    <AuthFrame>{body}</AuthFrame>
   );
   if (!inv) return page(
     <div className="card" style={box}>

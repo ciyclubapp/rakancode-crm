@@ -1,3 +1,4 @@
+import { AuthFrame } from "@/components/AuthFrame";
 // Choosing a new password from the emailed link. The link has already been checked by sign-in (one use,
 // 1 hour); a bad or old link arrives here with ?error=INVALID_TOKEN.
 import { headers } from "next/headers";
@@ -28,17 +29,17 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
   const box = { width: "100%", maxWidth: 400, display: "flex", flexDirection: "column" as const, gap: 14 };
   if (!token || error === "INVALID_TOKEN") {
     return (
-      <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <AuthFrame>
         <div className="card" style={box}>
           <h1 style={{ margin: 0, fontSize: 22 }}>This link can't be used</h1>
           <p className="muted" style={{ margin: 0 }}>Reset links work once and for 1 hour. Ask for a new one.</p>
           <a className="btn primary" href="/forgot-password">Send a new link</a>
         </div>
-      </main>
+      </AuthFrame>
     );
   }
   return (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <AuthFrame>
       <form action={reset} className="card" style={box}>
         <h1 style={{ margin: 0, fontSize: 22 }}>Choose a new password</h1>
         {error && ERRORS[error] ? <p className="error" role="alert" style={{ margin: 0 }}>{ERRORS[error]}</p> : null}
@@ -48,6 +49,6 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
         <button className="btn primary" type="submit">Save new password</button>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>You'll be signed out on your other devices.</p>
       </form>
-    </main>
+    </AuthFrame>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, type PlatformResult } from "../../actions";
+import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, type PlatformResult } from "../../actions";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -116,6 +116,38 @@ export function WhatsAppNumbers({ brandId, numbers, pipelines }: { brandId: stri
         <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
           <Message s={s} />
           <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Connecting…" : "Connect number"}</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function RemoveAddress({ brandId, host }: { brandId: string; host: string }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(removeWebAddressAction.bind(null, brandId, host), null);
+  return (
+    <form action={action} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <b style={{ minWidth: 200 }}>{host}</b>
+      <input name="reason" placeholder="Reason to remove" aria-label={`Reason to remove ${host}`} required style={{ ...input, flex: 1, minWidth: 140 }} />
+      <button className="btn" type="submit" disabled={pending}>Remove</button>
+      <Message s={s} />
+    </form>
+  );
+}
+
+export function WebAddresses({ brandId, hosts, included }: { brandId: string; hosts: string[]; included: boolean }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(addWebAddressAction.bind(null, brandId), null);
+  return (
+    <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 16 }}>Web addresses</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>Sign-in pages at these addresses show this brand's name, logo and colour, and signing in there opens this brand.
+        {included ? "" : " Their package doesn't include their own web address yet, so these won't show until they're on Network or Global."}</p>
+      {hosts.length === 0 ? <p className="muted" style={{ margin: 0 }}>None yet.</p> : hosts.map((h) => <RemoveAddress key={h} brandId={brandId} host={h} />)}
+      <form action={action} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+        <input name="host" placeholder="crm.yourbrand.com" aria-label="Web address" required style={input} />
+        <input name="reason" placeholder="Reason" aria-label="Reason" required style={input} />
+        <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+          <Message s={s} />
+          <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Adding…" : "Add address"}</button>
         </div>
       </form>
     </section>

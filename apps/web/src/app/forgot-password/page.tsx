@@ -1,3 +1,4 @@
+import { AuthFrame } from "@/components/AuthFrame";
 // Forgot password: always the same answer, whether or not the email has an account.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -26,11 +27,11 @@ async function requestReset(form: FormData) {
 export default async function ForgotPassword({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
   const { sent, error } = await searchParams;
   return (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <AuthFrame>
       <form action={requestReset} className="card" style={{ width: "100%", maxWidth: 400, display: "flex", flexDirection: "column", gap: 14 }}>
         <h1 style={{ margin: 0, fontSize: 22 }}>Forgot your password?</h1>
         {sent ? (
-          <p role="status" style={{ margin: 0 }}>If there's a Rakancode account for that email, a link to reset the password is on its way. It works once, for 1 hour. Check your spam folder if it doesn't arrive in a few minutes.</p>
+          <p role="status" style={{ margin: 0 }}>If there's an account for that email, a link to reset the password is on its way. It works once, for 1 hour. Check your spam folder if it doesn't arrive in a few minutes.</p>
         ) : (
           <>
             <p className="muted" style={{ margin: 0 }}>Enter your email and we'll send you a link to choose a new password.</p>
@@ -41,6 +42,6 @@ export default async function ForgotPassword({ searchParams }: { searchParams: P
         )}
         <a href="/sign-in" className="muted" style={{ fontSize: 14 }}>← Back to sign in</a>
       </form>
-    </main>
+    </AuthFrame>
   );
 }
