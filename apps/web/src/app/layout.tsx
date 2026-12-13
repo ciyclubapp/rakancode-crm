@@ -3,7 +3,13 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { textSizeFrom } from "@/lib/textSize";
 
-export const metadata = { title: "Rakancode CRM" };
+import { hostBrand } from "@/lib/hostBrand";
+
+// The tab shows the brand of this web address (e.g. "CIY.Club · CRM"), else Rakancode's own name.
+export async function generateMetadata() {
+  const look = await hostBrand();
+  return { title: look ? `${look.name} · CRM` : "Rakancode CRM" };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const jar = await cookies();
