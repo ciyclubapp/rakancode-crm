@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: Automatic logo compression
+
+- Logos are made light in the browser before upload: fitted in 256 px (then 224, 192 if needed) and saved as PNG or WebP at falling quality (transparency kept) until 40 KB or less; never more than 200 KB. Files up to 15 MB are accepted. A small logo already within 256 px is kept exactly as uploaded. The saved size is shown, e.g. "Saved at 256×256 px, 16 KB (from 7.1 MB)".
+
 ## Unreleased: Brand images served as files
 
 - Fixed: with a large logo (CIY.Club's is 131 KB) the Settings page broke on Cloudflare: the logo was written into the page about eight times and part of the page showed as text. Logos and browser icons are now served from /api/brand/{brand}/{logo|favicon} as cached image files (migration 0019); pages carry only their address. The settings form sends an image back only when it was changed or removed.
