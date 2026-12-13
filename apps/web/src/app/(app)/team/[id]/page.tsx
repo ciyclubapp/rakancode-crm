@@ -1,6 +1,6 @@
 // One person: details, roles and limits, prices, end date, availability; remove.
 import { notFound } from "next/navigation";
-import { withBrand, listTeam } from "@rakancode/core";
+import { withBrand, listTeam, teamReach } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { pickerData } from "@/lib/teamData";
@@ -11,15 +11,18 @@ import { MemberForm, RemoveButton } from "./MemberForm";
 export default async function Member({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const c = await requireContext();
-  const manage = allowed(c, "users.manage");
+  const reach = teamReach(c.access);
   const self = id === c.access.membershipId;
-  if (!manage && !self) notFound();
+  if (!reach && !self) notFound();
   const data = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
     m: (await listTeam(tx, c.brand.id)).find((x) => x.membership_id === id),
-    picker: await pickerData(tx, c.brand.id),
+    picker: await pickerData(tx, c.brand.id, c.access),
   }));
   const m = data.m;
   if (!m) notFound();
+  // A Branch owner manages only people whose roles are all in their branches.
+  const manage = !!reach && (reach.all || (m.roles.length > 0 && m.roles.every((g) => g.scope_type === "unit" && !!g.scope_id && reach.units.has(g.scope_id))));
+  if (!manage && !self) notFound();
   const phone = splitPhone(m.mobile);
   const editRoles = manage && !self && !m.is_owner;
   const pricesEditable = manage && !m.is_owner && !self && allowed(c, "prices.see");

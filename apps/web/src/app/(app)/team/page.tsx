@@ -1,5 +1,5 @@
 // Team: who is in, their roles and limits, open invitations, and inviting someone new.
-import { withBrand, listTeam, listInvitations } from "@rakancode/core";
+import { withBrand, listTeam, listInvitations, teamReach, type TeamMember, type PendingInvitation } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { pickerData } from "@/lib/teamData";
@@ -17,13 +17,18 @@ function Avatar({ name, photo }: { name: string; photo: string | null }) {
 export default async function Team({ searchParams }: { searchParams: Promise<{ removed?: string }> }) {
   const { removed } = await searchParams;
   const c = await requireContext();
-  const manage = allowed(c, "users.manage");
+  // Brand-wide managers see and manage everyone; a Branch owner, the people in their branches.
+  const reach = teamReach(c.access);
+  const manage = !!reach;
+  const inReach = (grants: { scope_type: string; scope_id: string | null }[]) =>
+    !reach || reach.all || (grants.length > 0 && grants.every((g) => g.scope_type === "unit" && !!g.scope_id && reach.units.has(g.scope_id)));
   const data = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
     team: await listTeam(tx, c.brand.id),
-    invitations: manage ? await listInvitations(tx, c.brand.id) : [],
-    picker: await pickerData(tx, c.brand.id),
+    invitations: manage ? (await listInvitations(tx, c.brand.id)).filter((i: PendingInvitation) => inReach(i.roles)) : [],
+    picker: await pickerData(tx, c.brand.id, c.access),
     limits: (await tx.query<{ limits: Record<string, number | null> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [c.brand.id]))[0]!.limits,
   }));
+  const canOpen = (m: TeamMember) => m.membership_id === c.access.membershipId || (manage && !m.is_owner && inReach(m.roles)) || (!!reach?.all);
   const roleName = new Map(data.picker.roles.map((r) => [r.id, r.name]));
   const maxUsers = data.limits.users;
   const used = data.team.length + data.invitations.filter((i) => !i.expired).length;
@@ -40,7 +45,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ r
 
       <section className="card" style={{ padding: 0 }} aria-label="People">
         {data.team.map((m) => (
-          <a key={m.membership_id} href={manage || m.membership_id === c.access.membershipId ? `/team/${m.membership_id}` : undefined}
+          <a key={m.membership_id} href={canOpen(m) ? `/team/${m.membership_id}` : undefined}
+            data-manageable={canOpen(m) ? "1" : undefined}
             style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--line)", color: "var(--text)", textDecoration: "none" }}>
             <Avatar name={m.full_name ?? m.email} photo={m.photo} />
             <span style={{ flex: 1, minWidth: 0 }}>
@@ -87,7 +93,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ r
               <details>
                 <summary style={{ cursor: "pointer", minHeight: 32 }}>More options</summary>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
-                  {allowed(c, "prices.see") ? <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 32 }}><input type="checkbox" name="can_see_prices" /> Can see prices and proposal amounts</label> : null}
+                  {allowed(c, "prices.see") ? <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 32 }}><input type="checkbox" name="can_see_prices" /> Can see prices and proposal amounts <span className="muted" style={{ fontSize: 13 }}>(on by default for Branch owners)</span></label> : null}
                   <label className="field">End date (optional, for temporary staff)<input type="date" name="ends_on" /></label>
                   <label className="field">Staff ID (optional)<input name="staff_id" placeholder="e.g. 6017" /></label>
                 </div>

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Branches and Branch owners
+
+- Settings → Branches: every centre (HQ, HQ-run centre, sublicensee centre, franchise) with its owners, managers, people and open leads; add or change a centre (name, type, status, town, state, postcode, address, contact number), within the package's branch limit; HQ stays HQ and can't be closed; audited (migration 0020).
+- New standard role Branch owner (for a sublicensee): their branches' leads and reports, sending messages, and inviting their own staff into their own branches only, with roles below their own (no team managers, nothing they can't do there themselves). The team screens show them only their branches' people; they manage only people whose roles are all in their branches.
+- One person, several branches: in Team, pick a role, then tick one or more branches (any role can be limited to branches). Ticking Branch owner ticks "Can see prices" (HQ can untick).
+
 ## Unreleased: Settings as a list of sections
 
 - Settings shows Brand and Pipelines as closed sections with a one-line summary; picking one opens it in full and closes the other. After saving (or adding a pipeline) that section stays open; ?open=brand or ?open=pipelines opens one directly. More sections slot in the same way.

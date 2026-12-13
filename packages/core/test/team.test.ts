@@ -139,7 +139,7 @@ describe("role names and custom roles", () => {
     await expect(as(starter.brandId, starter.ownerId, (tx, a) => renameRole(tx, starter.brandId, "sales", "Business Consultant", a))).rejects.toThrow(/Business package/);
     await as(network.brandId, network.ownerId, (tx, a) => renameRole(tx, network.brandId, "sales", "Business Consultant", a));
     const roles = await as(network.brandId, network.ownerId, (tx) => listRoles(tx, network.brandId));
-    expect(roles.map((r) => r.name)).toEqual(["Owner", "Manager", "Admin", "Business Consultant", "Marketing", "Branch manager", "Viewer"]);
+    expect(roles.map((r) => r.name)).toEqual(["Owner", "Manager", "Admin", "Business Consultant", "Marketing", "Branch owner", "Branch manager", "Viewer"]);
 
     await expect(as(starter.brandId, starter.ownerId, (tx, a) => saveCustomRole(tx, starter.brandId, { name: "Telemarketer", permissions: ["leads.view_own"] }, a))).rejects.toThrow(/Network package/);
     await expect(as(network.brandId, network.ownerId, (tx, a) => saveCustomRole(tx, network.brandId, { name: "Bad", permissions: ["leads.delete_everything"] }, a))).rejects.toThrow(/Unknown permission/);

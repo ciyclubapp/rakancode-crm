@@ -1,9 +1,10 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel } from "@rakancode/core";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
+import { Branches } from "./Branches";
 import { database } from "@/lib/db";
 import { requireContext, requireWritableContext, allowed } from "@/lib/context";
 
@@ -20,6 +21,25 @@ async function addPipelineAction(form: FormData) {
   }
   revalidatePath("/settings");
   redirect(error ? "/settings?open=pipelines&error=" + encodeURIComponent(error) : "/settings?open=pipelines");
+}
+
+async function saveBranchAction(form: FormData) {
+  "use server";
+  const c = await requireWritableContext();
+  const v = (k: string) => String(form.get(k) ?? "");
+  let error: string | null = null;
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => saveBranch(tx, c.brand.id, {
+      id: v("id") || null, name: v("name"), type: v("type"), status: v("status"), countryCode: v("country"),
+      town: v("town"), state: v("state"), postcode: v("postcode"), address: v("address"),
+      contactPhone: v("contact_phone") ? `+${v("contact_phone_code")}${v("contact_phone").replace(/\D/g, "").replace(/^0/, "")}` : null,
+    }, c.access));
+  } catch (e) {
+    if (e instanceof BranchError || e instanceof LimitReached) error = e instanceof LimitReached ? `Your package allows ${e.max} branch${e.max === 1 ? "" : "es"}. Upgrade to add more.` : e.message;
+    else throw e;
+  }
+  revalidatePath("/settings");
+  redirect(error ? "/settings?open=branches&error=" + encodeURIComponent(error) : "/settings?open=branches&saved=branch");
 }
 
 async function saveBrandAction(form: FormData) {
@@ -53,6 +73,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   // The form shows the images by address; they are only sent back when changed.
   const v = (s: string | null) => (s ? String(s.length) + s.slice(-12).replace(/[^A-Za-z0-9]/g, "") : null);
   const formLook = { ...look, logo: brandImageUrl(c.brand.id, "logo", v(look.logo)), favicon: look.favicon ? brandImageUrl(c.brand.id, "favicon", v(look.favicon)) : null };
+  const branchData = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
+    branches: await listBranches(tx, c.brand.id),
+    countries: await tx.query<{ code: string; name: string }>("SELECT code, name FROM countries WHERE status <> 'closed' ORDER BY name"),
+    level: await packageLevel(tx, c.brand.id),
+    limit: ((await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [c.brand.id]))[0]?.limits.branches ?? null) as number | null,
+  }));
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
   return (
@@ -60,6 +86,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <h1 style={{ margin: 0, fontSize: 24 }}>Settings</h1>
       {error ? <p className="error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
       {saved === "brand" ? <p role="status" style={{ margin: 0 }}>Brand saved.</p> : null}
+      {saved === "branch" ? <p role="status" style={{ margin: 0 }}>Branch saved.</p> : null}
       {/* Sections stay closed until picked; opening one closes the others. After saving, it stays open. */}
       <details className="set" name="settings" open={open === "brand"}>
         <summary><span className="set-title">Brand</span><span className="set-sub">Name, logo, colours, browser icon and sign-in page</span></summary>
@@ -81,6 +108,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               <button className="btn primary" type="submit">Add pipeline</button>
             </form>
           ) : null}
+        </div>
+      </details>
+      <details className="set" name="settings" open={open === "branches"}>
+        <summary><span className="set-title">Branches</span><span className="set-sub">{branchData.branches.length} · {branchData.branches.slice(0, 4).map((b) => b.name).join(", ")}{branchData.branches.length > 4 ? "…" : ""}</span></summary>
+        <div className="set-body">
+          <Branches branches={branchData.branches} countries={branchData.countries} canEdit={allowed(c, "branches.manage") && !c.readOnly}
+            action={saveBranchAction} limit={branchData.limit} level={branchData.level} />
         </div>
       </details>
     </div>

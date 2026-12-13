@@ -56,15 +56,21 @@ function messageOf(e: unknown): string {
   throw e;
 }
 
-/** Roles from the form: role_<id> = on, scope_<id> = "brand" | "pipeline:<id>" | "unit:<id>" | "country:<code>". */
+/**
+ * Roles from the form: role_<id> = on, and one or more scope_<id> = "brand" | "pipeline:<id>" |
+ * "unit:<id>" | "country:<code>" (several branches give the same role in each of them).
+ */
 function readRoles(form: FormData): RoleGrant[] {
   const out: RoleGrant[] = [];
   for (const [k, v] of form.entries()) {
     if (!k.startsWith("role_") || v !== "on") continue;
     const role = k.slice(5);
-    const scope = String(form.get(`scope_${role}`) ?? "brand");
-    const [type, id] = scope.includes(":") ? scope.split(":", 2) as [string, string] : ["brand", ""];
-    out.push({ role, scopeType: type as RoleGrant["scopeType"], scopeId: type === "brand" ? null : id });
+    const scopes = form.getAll(`scope_${role}`).map(String);
+    if (!scopes.length) throw new TeamError("Tick at least one branch for each branch role.");
+    for (const scope of new Set(scopes)) {
+      const [type, id] = scope.includes(":") ? scope.split(":", 2) as [string, string] : ["brand", ""];
+      out.push({ role, scopeType: type as RoleGrant["scopeType"], scopeId: type === "brand" ? null : id });
+    }
   }
   return out;
 }

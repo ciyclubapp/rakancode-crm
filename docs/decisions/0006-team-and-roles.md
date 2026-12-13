@@ -8,3 +8,10 @@ Date: 13 Dec 2026 · Agreed with Linggam
 - Guardrails: the Owner role is never given, changed or removed; nobody hands out sensitive access (prices, team, settings) they lack; nobody changes their own roles; every change is audited.
 - Required for everyone: full name, email, mobile with country code, role(s). Optional: can see prices (per person), end date, staff ID, photo, language, available for new leads. Not collected: IC or passport numbers, address, date of birth, salary.
 - Invitations are secret links (hash stored, shown once, 14 days), sent by WhatsApp or copied; the email must match on accepting. Removing someone ends access at once, keeps their history and hands their open leads to colleagues.
+
+## Branches and Branch owners (13 Dec 2026)
+
+- Branch owner is a standard role (Network and up, like other branch roles): a sublicensee or franchisee who runs one or more branches.
+- Managing the team has a reach: brand-wide ("Invite and remove people" for the whole brand) or branch-level (a branch-scoped grant of it). A branch-level manager invites, edits and removes only people whose roles are all in their branches, and gives only branch roles in those branches whose permissions they themselves hold there, never team managing.
+- A person can hold the same role in several branches (one grant per branch).
+- Branch owners see prices by default (the per-person tick is on when HQ invites them); HQ can switch it off per person.

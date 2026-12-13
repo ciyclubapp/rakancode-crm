@@ -10,7 +10,7 @@ import { assertWithinLimit, packageLevel } from "./packages";
 import { can, type AccessContext } from "./access";
 import { sha256Hex, normaliseEmail, normalisePhone, reassignOpenLeads } from "./leads";
 
-export const STANDARD_ROLES = ["owner", "manager", "admin", "sales", "marketing", "branch_manager", "viewer"] as const;
+export const STANDARD_ROLES = ["owner", "manager", "admin", "sales", "marketing", "branch_owner", "branch_manager", "viewer"] as const;
 
 /** Every permission a role can hold, in plain words, grouped for the role editor. Sensitive ones are marked. */
 export const PERMISSIONS: { key: string; label: string; group: string; sensitive?: boolean }[] = [
@@ -55,8 +55,49 @@ async function grantableRole(tx: Tx, brandId: string, roleId: string) {
   return role;
 }
 
+/**
+ * Whom a person may manage: everyone (owners, Super Admins, brand-wide "Invite and remove people"), or
+ * only people in their own branches (e.g. a Branch owner). Null: nobody.
+ */
+export type TeamReach = { all: true } | { all: false; units: Set<string> };
+
+export function teamReach(giver: AccessContext): TeamReach | null {
+  if (giver.isOwner || giver.isSuperAdmin || can(giver, "users.manage")) return { all: true };
+  const units = new Set(giver.grants
+    .filter((g) => g.scope.type === "unit" && (g.permissions.includes("users.manage") || g.permissions.includes("*")))
+    .map((g) => (g.scope as { id: string }).id));
+  return units.size ? { all: false, units } : null;
+}
+
+/** Everything a person may do in one branch (brand-wide grants count everywhere). */
+function permsInUnit(giver: AccessContext, unit: string): Set<string> {
+  const out = new Set<string>();
+  for (const g of giver.grants) if (g.scope.type === "brand" || (g.scope.type === "unit" && g.scope.id === unit)) g.permissions.forEach((p) => out.add(p));
+  return out;
+}
+
+type StoredGrant = { role?: string; role_id?: string; scope_type: string; scope_id: string | null };
+
+/** Within reach: every one of the grants is a branch role in one of the manager's branches. */
+function grantsInReach(grants: StoredGrant[], reach: TeamReach): boolean {
+  if (reach.all) return true;
+  return grants.length > 0 && grants.every((g) => g.scope_type === "unit" && !!g.scope_id && reach.units.has(g.scope_id));
+}
+
+async function memberInReach(tx: Tx, brandId: string, membershipId: string, reach: TeamReach): Promise<void> {
+  if (reach.all) return;
+  const grants = await tx.query<StoredGrant>("SELECT role_id, scope_type, scope_id FROM role_assignments WHERE brand_id = $1 AND membership_id = $2 AND ended_at IS NULL", [brandId, membershipId]);
+  if (!grantsInReach(grants, reach)) throw new TeamError("You can only manage people in your own branches.");
+}
+
+async function invitationInReach(tx: Tx, brandId: string, invitationId: string, reach: TeamReach): Promise<void> {
+  if (reach.all) return;
+  const inv = (await tx.query<{ roles: StoredGrant[] }>("SELECT roles FROM invitations WHERE brand_id = $1 AND id = $2", [brandId, invitationId]))[0];
+  if (!inv || !grantsInReach(inv.roles, reach)) throw new TeamError("You can only manage invitations to your own branches.");
+}
+
 /** Checks one grant against the package and against what the person giving it may do. */
-async function checkGrant(tx: Tx, brandId: string, g: RoleGrant, giver: AccessContext): Promise<string[]> {
+async function checkGrant(tx: Tx, brandId: string, g: RoleGrant, giver: AccessContext, reach: TeamReach = { all: true }): Promise<string[]> {
   const role = await grantableRole(tx, brandId, g.role);
   const level = await packageLevel(tx, brandId);
   if (g.scopeType === "pipeline") {
@@ -72,7 +113,16 @@ async function checkGrant(tx: Tx, brandId: string, g: RoleGrant, giver: AccessCo
     const c = await tx.query("SELECT 1 FROM countries WHERE brand_id = $1 AND code = $2", [brandId, g.scopeId ?? ""]);
     if (!c[0]) throw new TeamError("Unknown country.");
   } else if (g.scopeType === "brand") {
-    if (g.role === "branch_manager") throw new TeamError("A branch manager needs a branch.");
+    if (g.role === "branch_manager" || g.role === "branch_owner") throw new TeamError("A branch role needs a branch.");
+  }
+  // A branch-level manager gives only roles in their own branches, and only roles below their own:
+  // nothing they can't do there themselves, and no team managing.
+  if (!reach.all) {
+    if (g.scopeType !== "unit" || !g.scopeId || !reach.units.has(g.scopeId)) throw new TeamError("You can only give roles in your own branches.");
+    const mine = permsInUnit(giver, g.scopeId);
+    if (role.permissions.includes("users.manage") || role.permissions.includes("*") || role.permissions.some((p) => !mine.has(p))) {
+      throw new TeamError("You can only give roles below your own.");
+    }
   }
   // Nobody hands out sensitive access (prices, team, settings) they don't have themselves. Ordinary
   // permissions are fine: an Admin invites Sales people without sending messages themselves.
@@ -83,8 +133,10 @@ async function checkGrant(tx: Tx, brandId: string, g: RoleGrant, giver: AccessCo
   return role.permissions;
 }
 
-function requireManager(giver: AccessContext) {
-  if (!can(giver, "users.manage")) throw new TeamError("You can't manage the team.");
+function requireManager(giver: AccessContext): TeamReach {
+  const reach = teamReach(giver);
+  if (!reach) throw new TeamError("You can't manage the team.");
+  return reach;
 }
 
 function newToken(): string {
@@ -94,7 +146,7 @@ function newToken(): string {
 
 /** Creates an invitation and returns its secret token (shown once, as a link). */
 export async function invite(tx: Tx, brandId: string, inv: NewInvitation, giver: AccessContext): Promise<{ invitationId: string; token: string }> {
-  requireManager(giver);
+  const reach = requireManager(giver);
   const email = normaliseEmail(inv.email);
   if (!email) throw new TeamError("Please enter a valid email.");
   const mobile = normalisePhone(inv.mobile, inv.mobileCallingCode.replace(/\D/g, ""));
@@ -104,7 +156,7 @@ export async function invite(tx: Tx, brandId: string, inv: NewInvitation, giver:
   if (!inv.roles.length) throw new TeamError("Choose at least one role.");
   if (inv.canSeePrices && !giver.isOwner && !giver.isSuperAdmin && !can(giver, "prices.see")) throw new TeamError("You can't let others see prices.");
   if (inv.endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(inv.endsOn)) throw new TeamError("End date must be a date.");
-  for (const g of inv.roles) await checkGrant(tx, brandId, g, giver);
+  for (const g of inv.roles) await checkGrant(tx, brandId, g, giver, reach);
   const already = await tx.query(
     "SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.brand_id = $1 AND m.active AND u.email = $2", [brandId, email]);
   if (already[0]) throw new TeamError("This person is already in the team.");
@@ -124,7 +176,7 @@ export async function invite(tx: Tx, brandId: string, inv: NewInvitation, giver:
 }
 
 export async function revokeInvitation(tx: Tx, brandId: string, invitationId: string, giver: AccessContext): Promise<void> {
-  requireManager(giver);
+  await invitationInReach(tx, brandId, invitationId, requireManager(giver));
   const r = await tx.query<{ id: string }>("UPDATE invitations SET revoked_at = now() WHERE brand_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id", [brandId, invitationId]);
   if (!r[0]) throw new TeamError("This invitation is no longer open.");
   await audit(tx, brandId, { type: "user", id: giver.userId }, { entity: "invitation", entityId: invitationId, action: "revoke" });
@@ -132,7 +184,7 @@ export async function revokeInvitation(tx: Tx, brandId: string, invitationId: st
 
 /** A fresh link for an open invitation (the old link stops working). */
 export async function newInvitationLink(tx: Tx, brandId: string, invitationId: string, giver: AccessContext): Promise<string> {
-  requireManager(giver);
+  await invitationInReach(tx, brandId, invitationId, requireManager(giver));
   const token = newToken();
   const r = await tx.query<{ id: string }>(
     `UPDATE invitations SET token_hash = $3, expires_at = now() + interval '14 days'
@@ -212,13 +264,14 @@ export async function acceptInvitation(tx: Tx, token: string, user: { id: string
 
 /** Replaces a person's roles. The owner's own roles can't be changed here. */
 export async function setRoles(tx: Tx, brandId: string, membershipId: string, roles: RoleGrant[], endsOn: string | null, giver: AccessContext): Promise<void> {
-  requireManager(giver);
+  const reach = requireManager(giver);
   const m = (await tx.query<{ is_owner: boolean }>("SELECT is_owner FROM memberships WHERE brand_id = $1 AND id = $2 AND active", [brandId, membershipId]))[0];
   if (!m) throw new TeamError("Person not found.");
   if (m.is_owner) throw new TeamError("The owner's access can't be changed.");
   if (membershipId === giver.membershipId) throw new TeamError("Ask someone else to change your own roles.");
   if (!roles.length) throw new TeamError("Choose at least one role, or remove the person.");
-  for (const g of roles) await checkGrant(tx, brandId, g, giver);
+  await memberInReach(tx, brandId, membershipId, reach);
+  for (const g of roles) await checkGrant(tx, brandId, g, giver, reach);
   const before = await tx.query("SELECT role_id, scope_type, scope_id FROM role_assignments WHERE membership_id = $1 AND ended_at IS NULL ORDER BY created_at", [membershipId]);
   await tx.query("UPDATE role_assignments SET ended_at = now() WHERE membership_id = $1 AND ended_at IS NULL", [membershipId]);
   for (const g of roles) {
@@ -235,7 +288,7 @@ export interface MemberDetails { fullName?: string; mobile?: string; mobileCalli
 /** People change their own details; managers change others'. Only managers change "can see prices". */
 export async function updateMember(tx: Tx, brandId: string, membershipId: string, d: MemberDetails, actor: AccessContext): Promise<void> {
   const self = membershipId === actor.membershipId;
-  if (!self) requireManager(actor);
+  if (!self) await memberInReach(tx, brandId, membershipId, requireManager(actor));
   if (d.canSeePrices !== undefined) {
     if (self && !actor.isOwner) throw new TeamError("Ask a manager to change who sees prices.");
     if (!actor.isOwner && !actor.isSuperAdmin && !can(actor, "prices.see")) throw new TeamError("You can't let others see prices.");
@@ -274,11 +327,12 @@ export async function updateMember(tx: Tx, brandId: string, membershipId: string
  * colleagues by the usual routing (or to the owner).
  */
 export async function removeMember(tx: Tx, brandId: string, membershipId: string, giver: AccessContext): Promise<{ leadsMoved: number }> {
-  requireManager(giver);
+  const reach = requireManager(giver);
   const m = (await tx.query<{ is_owner: boolean }>("SELECT is_owner FROM memberships WHERE brand_id = $1 AND id = $2 AND active", [brandId, membershipId]))[0];
   if (!m) throw new TeamError("Person not found.");
   if (m.is_owner) throw new TeamError("The owner can't be removed.");
   if (membershipId === giver.membershipId) throw new TeamError("You can't remove yourself.");
+  await memberInReach(tx, brandId, membershipId, reach);
   await tx.query("UPDATE memberships SET active = false, left_at = now(), available_for_leads = false WHERE id = $1", [membershipId]);
   await tx.query("UPDATE role_assignments SET ended_at = now() WHERE membership_id = $1 AND ended_at IS NULL", [membershipId]);
   const moved = await reassignOpenLeads(tx, brandId, membershipId, { type: "user", id: giver.userId });
