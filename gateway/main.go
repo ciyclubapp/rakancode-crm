@@ -22,6 +22,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -41,7 +42,7 @@ type Config struct {
 
 func loadConfig() (Config, error) {
 	c := Config{
-		DatabaseURL: os.Getenv("GATEWAY_DATABASE_URL"),
+		DatabaseURL: cleanDSN(os.Getenv("GATEWAY_DATABASE_URL")),
 		Secret:      os.Getenv("GATEWAY_SECRET"),
 		CallbackURL: os.Getenv("CALLBACK_URL"),
 		NeverLink:   map[string]bool{},
@@ -58,6 +59,8 @@ func loadConfig() (Config, error) {
 	switch {
 	case c.DatabaseURL == "":
 		return c, errors.New("GATEWAY_DATABASE_URL is not set")
+	case dsnHost(c.DatabaseURL) == "":
+		return c, errors.New("GATEWAY_DATABASE_URL must look like postgresql://rakancode_gateway:PASSWORD@HOST/rakancode_crm?sslmode=require")
 	case len(c.Secret) < 32:
 		return c, errors.New("GATEWAY_SECRET is missing or shorter than 32 characters")
 	case !strings.HasPrefix(c.CallbackURL, "https://") && !strings.HasPrefix(c.CallbackURL, "http://"):
@@ -74,6 +77,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	log.Printf("gateway: database host %s", dsnHost(cfg.DatabaseURL)) // never the password
 	db, err := sql.Open("postgres", cfg.DatabaseURL)
 	if err != nil {
 		log.Fatal("gateway: database: ", err)
@@ -127,6 +131,22 @@ CREATE TABLE IF NOT EXISTS rc_outbox (
   created_at  timestamptz NOT NULL DEFAULT now()
 );`)
 	return err
+}
+
+// cleanDSN forgives what people paste from Neon's Connect box: spaces, quotes, a leading "psql".
+func cleanDSN(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(strings.TrimPrefix(s, "psql"))
+	return strings.Trim(s, `'"`+" \n\r\t")
+}
+
+// dsnHost is the database host of a postgres:// URL ("" when it isn't one), for checks and logs.
+func dsnHost(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return ""
+	}
+	return u.Hostname()
 }
 
 func digits(s string) string {

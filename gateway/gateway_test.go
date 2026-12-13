@@ -236,3 +236,15 @@ func TestManagerStartsOnPostgres(t *testing.T) {
 	}
 }
 const nodeHMAC = "add853b103fbcc936a194f9eb15e29c4ff08af6e47d5d1bca4f20218e31e4fff"
+
+func TestCleanDSN(t *testing.T) {
+	want := "postgresql://u:p@ep-x.neon.tech/db?sslmode=require"
+	for _, in := range []string{want, " " + want + "\n", "psql '" + want + "'", `"` + want + `"`} {
+		if got := cleanDSN(in); got != want {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+	if dsnHost(want) != "ep-x.neon.tech" || dsnHost("host=localhost") != "" {
+		t.Error("dsnHost")
+	}
+}
