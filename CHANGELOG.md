@@ -9,6 +9,7 @@
 - **Settings → Mika**: instructions for the whole brand and per pipeline (new permission "Edit Mika's instructions").
 - Migration 0022: brand time zone, `mika_instructions`, `lead_ai`, `ai_usage`, `brief_runs`, `messages.mika_draft`, `memberships.morning_brief`, `brief_due()`.
 - The Worker now has an hourly cron (`worker.ts`). Needs the secret `ANTHROPIC_API_KEY`, entered by a person. See decision 0008.
+- **Mika's training for CIY.Club** (`mika/ciyclub/`): the brand and Licensing (B2B) texts for Settings → Mika (plain draft guidance, no money, under 8,000 characters), the full fact sheet, the centre directory, 42 draft tests and `test.mjs`, which runs them with the CRM's own draft prompt and money guard. No app or database change.
 
 ## Unreleased: Suspend and delete branches
 
