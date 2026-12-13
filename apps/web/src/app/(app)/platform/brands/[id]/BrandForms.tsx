@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { openBrandAction, changePackageAction, changeStatusAction, type PlatformResult } from "../../actions";
+import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, type PlatformResult } from "../../actions";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -72,6 +72,52 @@ export function SupportVisit({ brandId, brandName }: { brandId: string; brandNam
           <ul style={{ margin: 0, paddingLeft: 18 }}>{d.pipelines.map((p) => <li key={p.key}>{p.name} <span className="muted">· {p.leads} leads</span></li>)}</ul>
         </>
       )}
+    </section>
+  );
+}
+
+type NumberRow = { id: string; display_name: string; phone: string; phone_number_id: string; waba_id: string; status: string };
+
+function NumberStatus({ brandId, n }: { brandId: string; n: NumberRow }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(numberStatusAction.bind(null, brandId, n.id), null);
+  return (
+    <form action={action} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+      <select name="status" defaultValue={n.status} aria-label={`Status of ${n.display_name}`} style={input}>
+        <option value="active">Active</option><option value="paused">Paused</option><option value="disconnected">Disconnected</option>
+      </select>
+      <input name="reason" placeholder="Reason" aria-label="Reason" required style={{ ...input, flex: 1, minWidth: 120 }} />
+      <button className="btn" type="submit" disabled={pending}>Save</button>
+      <Message s={s} />
+    </form>
+  );
+}
+
+export function WhatsAppNumbers({ brandId, numbers, pipelines }: { brandId: string; numbers: NumberRow[]; pipelines: { key: string; name: string }[] }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(connectNumberAction.bind(null, brandId), null);
+  return (
+    <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 16 }}>WhatsApp numbers</h2>
+      {numbers.length === 0 ? <p className="muted" style={{ margin: 0 }}>None connected.</p> : null}
+      {numbers.map((n) => (
+        <div key={n.id} style={{ display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+          <div><b>{n.display_name}</b> · +{n.phone} <span className="muted" style={{ fontSize: 13 }}>· number ID {n.phone_number_id} · WABA {n.waba_id} · {n.status}</span></div>
+          <NumberStatus brandId={brandId} n={n} />
+        </div>
+      ))}
+      <form action={action} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+        <input name="display_name" placeholder="Name (e.g. B2C line)" aria-label="Name" required style={input} />
+        <input name="phone" placeholder="Number with country code" aria-label="Phone number" required style={input} />
+        <input name="phone_number_id" placeholder="Phone number ID (from Meta)" aria-label="Phone number ID" inputMode="numeric" required style={input} />
+        <input name="waba_id" placeholder="WhatsApp Business Account ID" aria-label="WhatsApp Business Account ID" inputMode="numeric" required style={input} />
+        <select name="pipeline" aria-label="New contacts go to" style={input} defaultValue={pipelines[0]?.key}>
+          {pipelines.map((p) => <option key={p.key} value={p.key}>New contacts → {p.name}</option>)}
+        </select>
+        <input name="reason" placeholder="Reason" aria-label="Reason" required style={input} />
+        <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+          <Message s={s} />
+          <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Connecting…" : "Connect number"}</button>
+        </div>
+      </form>
     </section>
   );
 }

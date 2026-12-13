@@ -1,9 +1,10 @@
 // One lead: who, where it stands, its fields, and its timeline. Phone first.
 import { notFound } from "next/navigation";
-import { withBrand, getLead } from "@rakancode/core";
+import { withBrand, getLead, listNumbers, conversationForLead } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { addNoteAction } from "../actions";
+import { openLeadChatAction } from "../../inbox/actions";
 import { StagePicker, FieldEditor } from "./LeadControls";
 
 const KIND: Record<string, string> = {
@@ -18,9 +19,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const c = await requireContext();
-  const lead = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id },
-    (tx) => getLead(tx, c.access, c.allCountries, id, allowed(c, "prices.see")));
-  if (!lead) notFound();
+  const found = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
+    const l = await getLead(tx, c.access, c.allCountries, id, allowed(c, "prices.see"));
+    if (!l) return null;
+    return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id) };
+  });
+  if (!found) notFound();
+  const { lead, numbers, chat } = found;
   const mayEdit = allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId;
   const stageName = (stageId: unknown) => lead.stages.find((s) => s.key === stageId)?.name;
   const extra = (lead.fields.extra ?? {}) as Record<string, unknown>;
@@ -34,7 +39,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <h1 style={{ margin: 0, fontSize: 22 }}>{lead.name || (lead.phone ? `+${lead.phone}` : lead.email)}</h1>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {lead.phone ? <a className="btn" href={`tel:+${lead.phone}`}>Call +{lead.phone}</a> : null}
-          {wa ? <a className="btn" href={wa} target="_blank" rel="noopener">WhatsApp</a> : null}
+          {chat ? <a className="btn primary" href={`/inbox/${chat}`}>WhatsApp chat</a>
+            : lead.phone && numbers.length && allowed(c, "messages.send") && !c.readOnly ? (
+              <form action={openLeadChatAction.bind(null, lead.id, numbers[0]!.id)}><button className="btn primary" type="submit">Start WhatsApp chat</button></form>
+            ) : wa ? <a className="btn" href={wa} target="_blank" rel="noopener">WhatsApp</a> : null}
           {lead.email ? <a className="btn" href={`mailto:${lead.email}`}>{lead.email}</a> : null}
         </div>
         <div className="muted" style={{ fontSize: 14 }}>

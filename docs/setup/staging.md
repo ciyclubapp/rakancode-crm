@@ -37,3 +37,11 @@ The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separa
 - **Main sender: Cloudflare Email Service** (included in Workers Paid; this account is on it). Sending domain `mail.rakancode.com` (Email Service → Email Sending, DNS configured). The Worker's `EMAIL` binding may only send as `no-reply@mail.rakancode.com` ("Rakancode"). New accounts start at 200 emails a day; request a higher quota before launch.
 - **Backup: SendGrid.** Set `MAIL_PROVIDER=sendgrid` and the Worker secret `SENDGRID_API_KEY` (Mail Send only) to switch. Use a Rakancode-owned SendGrid account, not CIY.Club's.
 - Locally, with neither, emails are printed to the server log.
+
+## WhatsApp (phase 3)
+
+1. Worker secrets on `rakancode-crm-staging`, each entered by Linggam: `WHATSAPP_TOKEN` (system user token with whatsapp_business_messaging and whatsapp_business_management), `WHATSAPP_APP_SECRET` (Meta app → App settings → Basic), `WHATSAPP_VERIFY_TOKEN` (any long random text, also typed into Meta).
+2. Meta app → WhatsApp → Configuration: callback URL `https://crm-staging.rakancode.com/api/whatsapp/webhook`, the same verify token, subscribe to `messages`.
+3. Subscribe the WABA to the app (WhatsApp Manager or `POST /{waba-id}/subscribed_apps`).
+4. Platform → the brand → WhatsApp numbers: name, number, phone number ID, WABA ID, pipeline, reason.
+5. The test number only messages approved recipients (Meta → API Setup → "To").

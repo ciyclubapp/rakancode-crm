@@ -16,6 +16,13 @@ export interface AppEnv {
   SENDGRID_API_KEY?: string;
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;
+  /** WhatsApp Cloud API: a system user token, the Meta app secret (checks webhook signatures) and the
+   *  verify token typed into Meta's webhook settings. All three are secrets entered by a person. */
+  WHATSAPP_TOKEN?: string;
+  WHATSAPP_APP_SECRET?: string;
+  WHATSAPP_VERIFY_TOKEN?: string;
+  /** Graph API version, e.g. v26.0. */
+  WHATSAPP_GRAPH_VERSION?: string;
   HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;
 }

@@ -11,3 +11,5 @@ export * from "./leadQueries";
 export * from "./team";
 export * from "./platform";
 export * from "./rateLimit";
+export * from "./whatsapp";
+export * from "./whatsappApi";

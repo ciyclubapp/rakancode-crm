@@ -19,7 +19,9 @@
         "MAIL_FROM": "no-reply@mail.rakancode.com",
         "MAIL_FROM_NAME": "Rakancode",
         "APP_URL": "https://crm-staging.rakancode.com",
-        "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev"
+        "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev",
+        // WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN are secrets, entered by a person.
+        "WHATSAPP_GRAPH_VERSION": "v26.0"
       },
       // New addresses only (checked unused on 12 Dec 2026). Cloudflare creates their DNS records and
       // certificates; it refuses rather than overwrite a record that already exists.

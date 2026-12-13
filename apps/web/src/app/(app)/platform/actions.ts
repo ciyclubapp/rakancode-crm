@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { openBrand, changePackage, changeStatus, type BrandDetail } from "@rakancode/core";
+import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, type BrandDetail } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
 
@@ -33,4 +33,32 @@ export async function changeStatusAction(brandId: string, _prev: PlatformResult 
   await changeStatus(database(), c.user.id, brandId, String(form.get("status") ?? "") as "active" | "read_only" | "closed", reason);
   revalidatePath("/platform"); revalidatePath(`/platform/brands/${brandId}`);
   return { ok: true, message: "Status changed." };
+}
+
+export async function connectNumberAction(brandId: string, _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason (e.g. connect the test number)." };
+  const v = (k: string) => String(form.get(k) ?? "").trim();
+  try {
+    await connectNumber(database(), c.user.id, brandId, {
+      displayName: v("display_name") || "WhatsApp", phone: v("phone"), phoneNumberId: v("phone_number_id").replace(/\s/g, ""),
+      wabaId: v("waba_id").replace(/\s/g, ""), pipelineKey: v("pipeline") || null,
+    }, reason);
+  } catch (e) {
+    if (e instanceof ChannelError) return { ok: false, message: e.message };
+    if (e instanceof Error && /duplicate key/.test(e.message)) return { ok: false, message: "That phone number ID is already connected to a brand." };
+    throw e;
+  }
+  revalidatePath(`/platform/brands/${brandId}`);
+  return { ok: true, message: "Number connected. Messages to it now arrive in this brand's Inbox." };
+}
+
+export async function numberStatusAction(brandId: string, channelAccountId: string, _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason." };
+  await setNumberStatus(database(), c.user.id, brandId, channelAccountId, String(form.get("status") ?? "") as "active", reason);
+  revalidatePath(`/platform/brands/${brandId}`);
+  return { ok: true, message: "Saved." };
 }

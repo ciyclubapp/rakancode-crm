@@ -1,0 +1,286 @@
+// WhatsApp through the official Cloud API: numbers per brand, conversations, messages, the 24-hour
+// window, and turning a new contact into a lead. HTTP calls to Meta live in whatsappApi.ts; this file
+// only reads and writes the database, so a slow Meta never holds a transaction open.
+import type { Tx, Database } from "./db";
+import { withPlatform, withBrand, withMaster } from "./db";
+import { audit, type Actor } from "./audit";
+import { intakeLead, addSource, normalisePhone } from "./leads";
+import { leadScope } from "./leadQueries";
+import { can, type AccessContext } from "./access";
+import type { WebhookMessage, WebhookStatus } from "./whatsappApi";
+
+export const WINDOW_HOURS = 24;
+
+export class ChannelError extends Error {}
+
+export interface NewNumber { displayName: string; phone: string; phoneNumberId: string; wabaId: string; pipelineKey?: string | null }
+
+/** Master Admin connects a WhatsApp number to a brand (later brands do this themselves with Embedded Signup). */
+export async function connectNumber(db: Database, masterId: string, brandId: string, n: NewNumber, reason: string): Promise<string> {
+  return withPlatform(db, { masterId, brandId, mode: "write", reason, detail: { action: "connect_whatsapp", phone_number_id: n.phoneNumberId } }, async (tx) => {
+    const phone = normalisePhone(n.phone, "60");
+    if (!phone) throw new ChannelError("Enter the number with its country code, e.g. +60 12-345 6789.");
+    if (!/^[0-9]{5,30}$/.test(n.phoneNumberId) || !/^[0-9]{5,30}$/.test(n.wabaId)) throw new ChannelError("Phone number ID and WhatsApp Business Account ID are digits, from Meta.");
+    const limits = (await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [brandId]))[0]!.limits;
+    const used = (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_accounts WHERE brand_id = $1 AND status <> 'disconnected'", [brandId]))[0]!.n;
+    let max: number | null = typeof limits.chat_accounts === "number" ? limits.chat_accounts : null;
+    if (limits.chat_accounts === "per_branch") max = 1 + (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM units WHERE brand_id = $1 AND status <> 'closed' AND type <> 'hq'", [brandId]))[0]!.n;
+    if (max !== null && used >= max) throw new ChannelError(`This brand's package allows ${max} chat number${max === 1 ? "" : "s"}.`);
+    const pipeline = n.pipelineKey
+      ? (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND key = $2 AND active", [brandId, n.pipelineKey]))[0]
+      : (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND active ORDER BY position LIMIT 1", [brandId]))[0];
+    if (!pipeline) throw new ChannelError("The brand needs a pipeline first.");
+    const actor: Actor = { type: "platform", id: masterId };
+    const key = `whatsapp-${phone}`;
+    const existing = (await tx.query<{ id: string }>("SELECT id FROM lead_sources WHERE brand_id = $1 AND key = $2", [brandId, key]))[0];
+    const sourceId = existing?.id ?? await addSource(tx, brandId, { key, name: `WhatsApp ${n.displayName}`, kind: "chat", pipelineKey: pipeline.key }, actor);
+    const id = crypto.randomUUID();
+    await tx.query(
+      `INSERT INTO channel_accounts (id, brand_id, kind, display_name, phone, phone_number_id, waba_id, source_id, connected_by)
+       VALUES ($1, $2, 'whatsapp_cloud', $3, $4, $5, $6, $7, $8)`,
+      [id, brandId, n.displayName.trim(), phone, n.phoneNumberId, n.wabaId, sourceId, masterId]);
+    await audit(tx, brandId, actor, { entity: "channel_account", entityId: id, action: "connect", newValue: { phone, phone_number_id: n.phoneNumberId, pipeline: pipeline.key } });
+    return id;
+  });
+}
+
+export interface InboundMessage {
+  waMessageId: string; from: string; profileName?: string | null; at: Date;
+  type: string; body: string; payload: unknown;
+}
+
+/**
+ * Records a message from a contact. Repeated webhooks are harmless (Meta's message id is unique). A
+ * contact without an open lead becomes one through the number's source (same merge rules as forms).
+ */
+export async function recordInbound(tx: Tx, brandId: string, channelAccountId: string, m: InboundMessage): Promise<{ conversationId: string; leadId: string | null; duplicate: boolean }> {
+  const dup = (await tx.query<{ conversation_id: string }>("SELECT conversation_id FROM messages WHERE wa_message_id = $1", [m.waMessageId]))[0];
+  if (dup) return { conversationId: dup.conversation_id, leadId: null, duplicate: true };
+  const acct = (await tx.query<{ source_id: string | null }>("SELECT source_id FROM channel_accounts WHERE brand_id = $1 AND id = $2", [brandId, channelAccountId]))[0];
+  if (!acct) throw new ChannelError("Unknown number");
+  const contact = m.from.replace(/\D/g, "");
+  let conv = (await tx.query<{ id: string; lead_id: string | null }>(
+    "SELECT id, lead_id FROM conversations WHERE channel_account_id = $1 AND contact_phone = $2 FOR UPDATE", [channelAccountId, contact]))[0];
+  if (!conv) {
+    const id = crypto.randomUUID();
+    await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_name) VALUES ($1, $2, $3, $4, $5)",
+      [id, brandId, channelAccountId, contact, m.profileName ?? null]);
+    conv = { id, lead_id: null };
+  }
+  // A lead to work: the open one, or a new or repeat enquiry through the number's source.
+  let leadId = conv.lead_id;
+  const open = leadId ? (await tx.query<{ outcome: string }>("SELECT outcome FROM leads WHERE brand_id = $1 AND id = $2", [brandId, leadId]))[0]?.outcome === "open" : false;
+  if (!open && acct.source_id) {
+    const r = await intakeLead(tx, brandId, { sourceId: acct.source_id, name: m.profileName ?? "", phone: `+${contact}`,
+      fields: { enquiry: m.body.slice(0, 1000) } }, { type: "system", id: `whatsapp:${channelAccountId}` });
+    leadId = r.leadId;
+  }
+  await tx.query(
+    `INSERT INTO messages (brand_id, conversation_id, direction, type, body, payload, wa_message_id, status, created_at)
+     VALUES ($1, $2, 'in', $3, $4, $5::text::jsonb, $6, 'received', $7)`,
+    [brandId, conv.id, m.type, m.body, JSON.stringify(m.payload ?? null), m.waMessageId, m.at.toISOString()]);
+  await tx.query(
+    `UPDATE conversations SET lead_id = coalesce($3, lead_id), contact_name = coalesce($4, contact_name),
+            last_message_at = greatest(last_message_at, $5), last_inbound_at = greatest(coalesce(last_inbound_at, $5), $5),
+            last_preview = $6, unread = unread + 1 WHERE brand_id = $1 AND id = $2`,
+    [brandId, conv.id, leadId, m.profileName ?? null, m.at.toISOString(), previewOf(m.type, m.body)]);
+  if (leadId) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [brandId, leadId]);
+  return { conversationId: conv.id, leadId, duplicate: false };
+}
+
+function previewOf(type: string, body: string): string {
+  if (body) return body.slice(0, 120);
+  return ({ image: "📷 Photo", audio: "🎤 Voice message", video: "🎬 Video", document: "📄 Document", location: "📍 Location", sticker: "Sticker" } as Record<string, string>)[type] ?? type;
+}
+
+const ORDER: Record<string, number> = { sending: 0, sent: 1, delivered: 2, read: 3 };
+
+/** Delivery ticks from Meta. Only moves forward (a late "sent" never overrides "read"); "failed" always lands. */
+export async function recordStatus(tx: Tx, brandId: string, s: { waMessageId: string; status: string; at: Date; error?: string | null }): Promise<boolean> {
+  const cur = (await tx.query<{ id: string; status: string }>("SELECT id, status FROM messages WHERE brand_id = $1 AND wa_message_id = $2 FOR UPDATE", [brandId, s.waMessageId]))[0];
+  if (!cur) return false;
+  if (s.status !== "failed" && (ORDER[s.status] ?? -1) <= (ORDER[cur.status] ?? -1)) return false;
+  if (!["sent", "delivered", "read", "failed"].includes(s.status)) return false;
+  await tx.query("UPDATE messages SET status = $3, status_at = $4, error = coalesce($5, error) WHERE brand_id = $1 AND id = $2",
+    [brandId, cur.id, s.status, s.at.toISOString(), s.error ?? null]);
+  return true;
+}
+
+export function windowOpen(lastInboundAt: string | Date | null, now = new Date()): boolean {
+  if (!lastInboundAt) return false;
+  return now.getTime() - new Date(lastInboundAt).getTime() < WINDOW_HOURS * 3600_000;
+}
+
+export interface Outgoing { kind: "text"; body: string } 
+export interface OutgoingTemplate { kind: "template"; name: string; language: string; params: string[]; preview: string }
+
+export interface PreparedSend { messageId: string; to: string; phoneNumberId: string; wabaId: string }
+
+/** Who may write in a conversation: they can see its lead and may send messages for it. */
+async function conversationFor(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string) {
+  const scope = leadScope(access, allCountries, 3);
+  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string; phone_number_id: string; waba_id: string; country_code: string | null; pipeline_id: string | null; status: string }>(
+    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status
+       FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id
+      WHERE c.brand_id = $1 AND c.id = $2 AND l.id IS NOT NULL AND ${scope.sql}`,
+    [access.brandId, conversationId, ...scope.params]))[0];
+  return c ?? null;
+}
+
+/** Checks and records an outgoing message as "sending". The caller then calls Meta and marks it sent or failed. */
+export async function prepareSend(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string, out: Outgoing | OutgoingTemplate): Promise<PreparedSend> {
+  const c = await conversationFor(tx, access, allCountries, conversationId);
+  if (!c) throw new ChannelError("Conversation not found.");
+  if (c.status !== "active") throw new ChannelError("This WhatsApp number is paused or disconnected.");
+  if (!can(access, "messages.send", { country: c.country_code ?? undefined, pipeline: c.pipeline_id ?? undefined })) throw new ChannelError("You can't send messages here.");
+  if (out.kind === "text") {
+    const body = out.body.trim();
+    if (!body) throw new ChannelError("Write a message.");
+    if (body.length > 4096) throw new ChannelError("WhatsApp messages are up to 4,096 characters.");
+    if (!windowOpen(c.last_inbound_at)) throw new ChannelError("More than 24 hours since their last message: send an approved template instead.");
+  }
+  const id = crypto.randomUUID();
+  await tx.query(
+    `INSERT INTO messages (id, brand_id, conversation_id, direction, type, body, template_name, payload, status, sent_by)
+     VALUES ($1, $2, $3, 'out', $4, $5, $6, $7::text::jsonb, 'sending', $8)`,
+    [id, access.brandId, conversationId, out.kind, out.kind === "text" ? out.body.trim() : out.preview, out.kind === "template" ? out.name : null,
+     JSON.stringify(out.kind === "template" ? { language: out.language, params: out.params } : null), access.membershipId]);
+  await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0 WHERE brand_id = $1 AND id = $2",
+    [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
+  if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);
+  return { messageId: id, to: c.contact_phone, phoneNumberId: c.phone_number_id, wabaId: c.waba_id };
+}
+
+export async function markSent(tx: Tx, brandId: string, messageId: string, waMessageId: string): Promise<void> {
+  await tx.query("UPDATE messages SET status = 'sent', wa_message_id = $3, status_at = now() WHERE brand_id = $1 AND id = $2 AND status = 'sending'", [brandId, messageId, waMessageId]);
+}
+
+export async function markFailed(tx: Tx, brandId: string, messageId: string, error: string): Promise<void> {
+  await tx.query("UPDATE messages SET status = 'failed', error = $3, status_at = now() WHERE brand_id = $1 AND id = $2", [brandId, messageId, error.slice(0, 500)]);
+}
+
+export interface ConversationRow {
+  id: string; channel_account_id: string; contact_phone: string; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null;
+  owner_name: string | null; last_message_at: string; last_inbound_at: string | null; last_preview: string; unread: number; number_name: string;
+}
+
+/** Conversations whose lead this person may see, newest first. */
+export async function listConversations(tx: Tx, access: AccessContext, allCountries: string[], f: { mine?: boolean; unread?: boolean; search?: string } = {}): Promise<ConversationRow[]> {
+  const params: unknown[] = [access.brandId];
+  const where = ["c.brand_id = $1", "l.id IS NOT NULL"];
+  if (f.mine) { params.push(access.membershipId); where.push(`l.owner_membership_id = $${params.length}`); }
+  if (f.unread) where.push("c.unread > 0");
+  if (f.search?.trim()) {
+    params.push(`%${f.search.trim().toLowerCase()}%`);
+    where.push(`(lower(coalesce(l.name, '')) LIKE $${params.length} OR lower(coalesce(c.contact_name, '')) LIKE $${params.length} OR c.contact_phone LIKE $${params.length})`);
+  }
+  const scope = leadScope(access, allCountries, params.length + 1);
+  params.push(...scope.params);
+  where.push(scope.sql);
+  return tx.query<ConversationRow>(
+    `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, coalesce(m.full_name, u.name) AS owner_name,
+            c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+       FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id
+       LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
+       LEFT JOIN memberships m ON m.id = l.owner_membership_id LEFT JOIN users u ON u.id = m.user_id
+      WHERE ${where.join(" AND ")}
+      ORDER BY c.last_message_at DESC LIMIT 200`, params);
+}
+
+export interface ThreadMessage { id: string; direction: "in" | "out"; type: string; body: string; template_name: string | null; status: string; error: string | null; created_at: string; sender: string | null }
+
+/** One conversation with its messages, if this person may see its lead; opening it marks it read. */
+export async function openConversation(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string) {
+  const rows = await listConversations(tx, access, allCountries);
+  const conv = rows.find((r) => r.id === conversationId)
+    ?? (await tx.query<ConversationRow>(
+      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+         FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
+        WHERE c.brand_id = $1 AND c.id = $2 AND ${leadScope(access, allCountries, 3).sql}`, [access.brandId, conversationId, ...leadScope(access, allCountries, 3).params]))[0];
+  if (!conv) return null;
+  const messages = await tx.query<ThreadMessage>(
+    `SELECT msg.id, msg.direction, msg.type, msg.body, msg.template_name, msg.status, msg.error, msg.created_at, coalesce(mm.full_name, uu.name) AS sender
+       FROM messages msg LEFT JOIN memberships mm ON mm.id = msg.sent_by LEFT JOIN users uu ON uu.id = mm.user_id
+      WHERE msg.brand_id = $1 AND msg.conversation_id = $2 ORDER BY msg.created_at, msg.id LIMIT 500`, [access.brandId, conversationId]);
+  if (conv.unread) await tx.query("UPDATE conversations SET unread = 0 WHERE brand_id = $1 AND id = $2", [access.brandId, conversationId]);
+  return { conversation: conv, messages, windowOpen: windowOpen(conv.last_inbound_at) };
+}
+
+/**
+ * The conversation with a lead's phone on a number, made if needed, so the team can start with a template.
+ * Only for people who may see the lead.
+ */
+export async function startConversation(tx: Tx, access: AccessContext, allCountries: string[], leadId: string, channelAccountId: string): Promise<string> {
+  const scope = leadScope(access, allCountries, 3);
+  const lead = (await tx.query<{ phone: string | null; name: string }>(`SELECT l.phone, l.name FROM leads l WHERE l.brand_id = $1 AND l.id = $2 AND ${scope.sql}`,
+    [access.brandId, leadId, ...scope.params]))[0];
+  if (!lead) throw new ChannelError("Lead not found.");
+  if (!lead.phone) throw new ChannelError("This lead has no phone number.");
+  const acct = (await tx.query<{ id: string }>("SELECT id FROM channel_accounts WHERE brand_id = $1 AND id = $2 AND status = 'active'", [access.brandId, channelAccountId]))[0];
+  if (!acct) throw new ChannelError("That WhatsApp number isn't available.");
+  const existing = (await tx.query<{ id: string }>("SELECT id FROM conversations WHERE channel_account_id = $1 AND contact_phone = $2", [channelAccountId, lead.phone]))[0];
+  if (existing) {
+    await tx.query("UPDATE conversations SET lead_id = $3 WHERE brand_id = $1 AND id = $2", [access.brandId, existing.id, leadId]);
+    return existing.id;
+  }
+  const id = crypto.randomUUID();
+  await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_name, lead_id) VALUES ($1, $2, $3, $4, $5, $6)",
+    [id, access.brandId, channelAccountId, lead.phone, lead.name || null, leadId]);
+  return id;
+}
+
+/** The brand's active WhatsApp numbers. */
+export async function listNumbers(tx: Tx, brandId: string): Promise<{ id: string; display_name: string; phone: string; waba_id: string; phone_number_id: string; status: string }[]> {
+  return tx.query("SELECT id, display_name, phone, waba_id, phone_number_id, status FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]);
+}
+
+/** The conversation for a lead, if any (for the lead page). */
+export async function conversationForLead(tx: Tx, brandId: string, leadId: string): Promise<string | null> {
+  return (await tx.query<{ id: string }>("SELECT id FROM conversations WHERE brand_id = $1 AND lead_id = $2 ORDER BY last_message_at DESC LIMIT 1", [brandId, leadId]))[0]?.id ?? null;
+}
+
+/** Which brand and number a webhook is for (no brand chosen yet, so this goes through a narrow database function). */
+export async function channelForPhoneNumberId(tx: Tx, phoneNumberId: string): Promise<{ channelAccountId: string; brandId: string } | null> {
+  const r = (await tx.query<{ channel_account_id: string; brand_id: string }>("SELECT * FROM channel_for_phone_number_id($1)", [phoneNumberId]))[0];
+  return r ? { channelAccountId: r.channel_account_id, brandId: r.brand_id } : null;
+}
+
+export async function brandForWaMessage(tx: Tx, waMessageId: string): Promise<string | null> {
+  return (await tx.query<{ b: string | null }>("SELECT brand_for_wa_message($1) AS b", [waMessageId]))[0]?.b ?? null;
+}
+
+/** Handles one parsed webhook: every message and status lands in its brand; unknown numbers are skipped. */
+export async function handleWebhook(db: Database, parsed: { messages: WebhookMessage[]; statuses: WebhookStatus[] }): Promise<{ messages: number; statuses: number; skipped: number }> {
+  let messages = 0, statuses = 0, skipped = 0;
+  for (const m of parsed.messages) {
+    const ch = await withBrand(db, {}, (tx) => channelForPhoneNumberId(tx, m.phoneNumberId));
+    if (!ch) { skipped++; continue; }
+    const r = await withBrand(db, { brandId: ch.brandId }, (tx) => recordInbound(tx, ch.brandId, ch.channelAccountId, m));
+    if (!r.duplicate) messages++;
+  }
+  for (const s of parsed.statuses) {
+    const brandId = await withBrand(db, {}, (tx) => brandForWaMessage(tx, s.waMessageId));
+    if (!brandId) { skipped++; continue; }
+    if (await withBrand(db, { brandId }, (tx) => recordStatus(tx, brandId, s))) statuses++;
+  }
+  return { messages, statuses, skipped };
+}
+
+/** Master Admin: a brand's numbers and pipelines, for the console. */
+export async function numbersForConsole(db: Database, masterId: string, brandId: string) {
+  return withMaster(db, masterId, async (tx) => ({
+    numbers: await tx.query<{ id: string; display_name: string; phone: string; phone_number_id: string; waba_id: string; status: string; created_at: string }>(
+      "SELECT id, display_name, phone, phone_number_id, waba_id, status, created_at FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]),
+    pipelines: await tx.query<{ key: string; name: string }>("SELECT key, name FROM pipelines WHERE brand_id = $1 AND active ORDER BY position", [brandId]),
+  }));
+}
+
+/** Master Admin: pause, resume or disconnect a number (messages and history stay). */
+export async function setNumberStatus(db: Database, masterId: string, brandId: string, channelAccountId: string, status: "active" | "paused" | "disconnected", reason: string): Promise<void> {
+  if (!["active", "paused", "disconnected"].includes(status)) throw new ChannelError("Unknown status");
+  await withPlatform(db, { masterId, brandId, mode: "write", reason, detail: { action: "whatsapp_status", channel_account_id: channelAccountId, status } }, async (tx) => {
+    const r = await tx.query<{ id: string }>("UPDATE channel_accounts SET status = $3 WHERE brand_id = $1 AND id = $2 RETURNING id", [brandId, channelAccountId, status]);
+    if (!r.length) throw new ChannelError("Number not found");
+    await audit(tx, brandId, { type: "platform", id: masterId }, { entity: "channel_account", entityId: channelAccountId, action: "status", newValue: { status } });
+  });
+}

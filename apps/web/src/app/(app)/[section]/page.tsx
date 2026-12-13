@@ -2,7 +2,6 @@
 import { notFound } from "next/navigation";
 
 const COMING: Record<string, [string, string]> = {
-  inbox: ["Inbox", "Messages from WhatsApp, Messenger, Instagram, LINE, Telegram, SMS, TikTok and email, in one place. Arrives with messaging (phase 3)."],
   deals: ["Deals", "Each deal's closing plan, worked with Mika. Arrives with Mika (phase 4)."],
   handoffs: ["Hand-offs", "The timer on every lead handed to a branch. Arrives with network features (phase 5)."],
   league: ["Branch league", "How branches compare on speed and results. Arrives with network features (phase 5)."],

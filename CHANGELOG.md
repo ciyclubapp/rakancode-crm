@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: Phase 3 WhatsApp inbox
+
+- WhatsApp through Meta's official Cloud API (Graph API v26.0, one setting). Migration 0012: numbers (`channel_accounts`), conversations and messages, all behind the brand wall; message history can't be deleted from the app; only Master Admin mode can connect or change numbers.
+- Webhook `/api/whatsapp/webhook`: Meta's verification handshake, every POST checked against the app secret's signature, repeats harmless (Meta's message id is unique), unknown numbers ignored, delivery ticks only move forward.
+- A new contact becomes a lead through the number's own source and pipeline, with the same merge rules as forms; a closed lead's contact writing again starts a new enquiry.
+- Inbox: conversations of the leads each person may see (Mine, Unread, search), thread with ticks and senders, free text inside the 24-hour window and approved templates (fetched from Meta, with field preview) any time. Messages are recorded before Meta is called, so a failure stays visible with Meta's reason in plain words. Refreshes every 5 seconds. List beside the thread on wide screens, thread alone on phones.
+- Lead page: "WhatsApp chat" opens or starts the conversation on the brand's number.
+- Master Admin console: connect a number to a brand (phone number ID, WABA ID, pipeline; package limit on chat numbers), pause or disconnect it, all with a reason in the private log.
+- Managers can now send messages.
+
 ## Unreleased: Email and password reset
 
 - Email through Cloudflare Email Service (`EMAIL` binding, sending domain mail.rakancode.com, sender restricted to no-reply@mail.rakancode.com); SendGrid kept as a switchable backup (`MAIL_PROVIDER=sendgrid`). Locally, emails go to the server log.
