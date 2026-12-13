@@ -9,7 +9,7 @@ html[data-text="small"] { font-size: 14px; }
 html[data-text="large"] { font-size: 17px; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
 body { font-size: 1rem; }
-a { color: var(--accent); }
+a { color: var(--link, var(--accent)); }
 button, input, select { font: inherit; }
 .shell { display: flex; min-height: 100vh; }
 .side { flex: 0 0 248px; background: var(--panel); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; }

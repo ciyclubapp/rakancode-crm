@@ -24,7 +24,7 @@ function setCookie(name: string, value: string) {
 }
 
 export function Shell(props: {
-  children: ReactNode; brandName: string; brands: { id: string; name: string }[]; brandId: string;
+  children: ReactNode; brandName: string; brandLogo?: string | null; brands: { id: string; name: string }[]; brandId: string;
   menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
   theme: "light" | "warm" | "dark"; collapsed: boolean; isMaster?: boolean;
 }) {
@@ -39,17 +39,20 @@ export function Shell(props: {
   return (
     <div className="shell" data-menu={collapsed ? "collapsed" : "open"}>
       <nav className="side" aria-label="Main menu">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 6px" }}>
-          <span style={{ width: 32, height: 32, borderRadius: 8, background: "var(--accent)", color: "var(--accent-ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, flex: "none" }}>R</span>
-          <span className="label" style={{ fontWeight: 800, fontSize: 17 }}>Rakancode</span>
+        {/* The brand's own logo and name (white label); Rakancode is credited quietly at the bottom. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 6px", minHeight: 40 }}>
+          {props.brandLogo
+            ? <img src={props.brandLogo} alt="" width={36} height={36} style={{ borderRadius: 8, objectFit: "contain", flex: "none", background: "var(--panel)" }} />
+            : <span style={{ width: 36, height: 36, borderRadius: 8, background: "var(--accent)", color: "var(--accent-ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, flex: "none" }} aria-hidden="true">{props.brandName.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 1).toUpperCase() || "R"}</span>}
+          <span className="label" style={{ fontWeight: 800, fontSize: "1.1rem", lineHeight: 1.2, overflowWrap: "anywhere" }}>{props.brandName}</span>
         </div>
         {props.brands.length > 1 ? (
-          <label className="label field"><span className="muted">Brand</span>
+          <label className="label field"><span className="muted">Switch brand</span>
             <select value={props.brandId} onChange={(e) => pickBrand(e.target.value)}>
               {props.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
-        ) : <div className="label" style={{ padding: "0 6px", fontWeight: 600 }}>{props.brandName}</div>}
+        ) : null}
         <div className="nav" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {items.map((i) => (
             <a key={i.key} href={i.href} title={i.label} aria-current={path.startsWith(i.href) ? "page" : undefined}>
@@ -72,6 +75,7 @@ export function Shell(props: {
             </button>
           </form>
           <button className="btn" onClick={toggleMenu} aria-label={collapsed ? "Open menu" : "Collapse menu"}>{collapsed ? "›" : "‹ Collapse menu"}</button>
+          {collapsed ? null : <span className="muted" style={{ fontSize: "0.72rem", textAlign: "center" }}>Powered by Rakancode</span>}
         </div>
       </nav>
       <main className="content">{props.children}</main>

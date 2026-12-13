@@ -90,3 +90,29 @@ describe("email request limits", () => {
     expect(stored[0]!.email_hash).not.toContain("@");
   });
 });
+
+describe("brand look (white label)", () => {
+  it("saves name, logo, colour and contacts with checks, and audits the change", async () => {
+    const { updateBrandLook, getBrandLook, BrandLookError, accentPalette, createBrand, withBrand } = await import("../src");
+    const { makeDb } = await import("./db");
+    const db = await makeDb();
+    const b = await createBrand(db, { owner: { email: "look@x.test", name: "Look Owner" }, brand: { name: "Look Co", slug: "look-co", headCountry: { code: "MY", name: "Malaysia", callingCode: "60" } } });
+    const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const as = <T,>(fn: Parameters<typeof withBrand<T>>[2]) => withBrand(db, { brandId: b.brandId, userId: b.ownerId }, fn);
+    await as((tx) => updateBrandLook(tx, b.brandId, { name: " CIY.Club  Test ", logo, accentColor: "#0ea5e9", website: "ciyclub.com", contactEmail: "HQ@ciyclub.com", contactPhone: "012-345 6789", callingCode: "60" }, { type: "user", id: b.ownerId }));
+    const look = await as((tx) => getBrandLook(tx, b.brandId));
+    expect(look).toEqual({ name: "CIY.Club Test", logo, accent_color: "#0EA5E9", website: "https://ciyclub.com", contact_email: "hq@ciyclub.com", contact_phone: "60123456789" });
+    const a = await as((tx) => tx.query<{ field: string; new_value: { logo: string } }>("SELECT field, new_value FROM audit_log WHERE entity = 'brand' AND action = 'look'"));
+    expect(a[0]!.field).toContain("accent_color");
+    expect(a[0]!.new_value.logo).toMatch(/^image \(/);
+    for (const bad of [{ logo: "data:image/svg+xml;base64,PHN2Zz4=" }, { accentColor: "red" }, { name: "x" }, { contactEmail: "nope" }, { website: "not a site" }]) {
+      await expect(as((tx) => updateBrandLook(tx, b.brandId, { name: "CIY.Club", logo: null, accentColor: null, website: null, contactEmail: null, contactPhone: null, callingCode: "60", ...bad }, { type: "user", id: b.ownerId })))
+        .rejects.toBeInstanceOf(BrandLookError);
+    }
+    // The database refuses an SVG logo even if the check above were bypassed.
+    await expect(as((tx) => tx.query("UPDATE brands SET logo = 'data:image/svg+xml;base64,PHN2Zz4=' WHERE id = $1", [b.brandId]))).rejects.toThrow();
+    expect(accentPalette("#0EA5E9").ink).toBe("#0F172A");
+    expect(accentPalette("#0F766E").ink).toBe("#FFFFFF");
+    expect(accentPalette(null).accent).toBe("#0F766E");
+  });
+});

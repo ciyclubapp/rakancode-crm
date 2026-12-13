@@ -9,7 +9,7 @@ export interface BrandSummary { id: string; name: string; slug: string; status: 
 export interface AppContext {
   user: { id: string; name: string; email: string };
   brands: BrandSummary[];
-  brand: BrandSummary & { packageId: string };
+  brand: BrandSummary & { packageId: string; logo: string | null; accentColor: string | null };
   isOwner: boolean;
   staffId: string | null;
   menus: Record<MenuKey, boolean>;
@@ -58,8 +58,9 @@ export async function requireContext(): Promise<AppContext> {
     const overrides = await tx.query<{ menu: string; enabled: boolean }>("SELECT menu, enabled FROM menu_settings WHERE level = 'brand'");
     const all = (await tx.query<{ code: string }>("SELECT code FROM countries WHERE status <> 'closed' ORDER BY code")).map((c) => c.code);
     const theme = jar.get("rc_theme")?.value;
+    const look = (await tx.query<{ logo: string | null; accent_color: string | null }>("SELECT logo, accent_color FROM brands WHERE id = $1", [chosen.id]))[0];
     return {
-      user, brands, brand: { ...chosen, packageId: pkg.id },
+      user, brands, brand: { ...chosen, packageId: pkg.id, logo: look?.logo ?? null, accentColor: look?.accent_color ?? null },
       isOwner: access.isOwner, staffId: access.staffId,
       menus: effectiveMenus(pkg.features, { brand: Object.fromEntries(overrides.map((o) => [o.menu, o.enabled])) }),
       countries: visibleCountries(access, all),
