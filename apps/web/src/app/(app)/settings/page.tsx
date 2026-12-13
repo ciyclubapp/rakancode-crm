@@ -1,7 +1,7 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl } from "@rakancode/core";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
 import { database } from "@/lib/db";
@@ -48,6 +48,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     tx.query<{ key: string; name: string; stages: string }>(
       "SELECT p.key, p.name, string_agg(s.name, ' → ' ORDER BY s.position) FILTER (WHERE s.outcome <> 'lost') AS stages FROM pipelines p JOIN stages s ON s.pipeline_id = p.id WHERE p.active GROUP BY p.id ORDER BY p.position"));
   const look = (await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getBrandLook(tx, c.brand.id)))!;
+  // The form shows the images by address; they are only sent back when changed.
+  const v = (s: string | null) => (s ? String(s.length) + s.slice(-12).replace(/[^A-Za-z0-9]/g, "") : null);
+  const formLook = { ...look, logo: brandImageUrl(c.brand.id, "logo", v(look.logo)), favicon: look.favicon ? brandImageUrl(c.brand.id, "favicon", v(look.favicon)) : null };
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
   return (
@@ -55,7 +58,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <h1 style={{ margin: 0, fontSize: 24 }}>Settings</h1>
       {error ? <p className="error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
       {saved === "brand" ? <p role="status" style={{ margin: 0 }}>Brand saved.</p> : null}
-      <BrandForm action={saveBrandAction} initial={look} phone={splitPhone(look.contact_phone)} canEdit={allowed(c, "settings.manage") && !c.readOnly} />
+      <BrandForm action={saveBrandAction} initial={formLook} phone={splitPhone(look.contact_phone)} canEdit={allowed(c, "settings.manage") && !c.readOnly} />
       <section className="card">
         <h2 style={{ marginTop: 0, fontSize: 16 }}>Pipelines</h2>
         <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8 }}>

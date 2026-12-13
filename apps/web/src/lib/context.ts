@@ -5,6 +5,7 @@ import { withBrand, loadAccess, brandPackage, effectiveMenus, visibleCountries, 
 import { auth } from "./auth";
 import { database } from "./db";
 import { hostBrand } from "./hostBrand";
+import { brandImageUrl } from "@rakancode/core/accent";
 
 export interface BrandSummary { id: string; name: string; slug: string; status: string }
 export interface AppContext {
@@ -61,10 +62,11 @@ export async function requireContext(): Promise<AppContext> {
     const overrides = await tx.query<{ menu: string; enabled: boolean }>("SELECT menu, enabled FROM menu_settings WHERE level = 'brand'");
     const all = (await tx.query<{ code: string }>("SELECT code FROM countries WHERE status <> 'closed' ORDER BY code")).map((c) => c.code);
     const theme = jar.get("rc_theme")?.value;
-    const look = (await tx.query<{ logo: string | null; accent_color: string | null; favicon: string | null; header_style: "both" | "logo" | "name"; name_font: string | null; name_color: string | null }>(
-      "SELECT logo, accent_color, favicon, header_style, name_font, name_color FROM brands WHERE id = $1", [chosen.id]))[0];
+    // Images are served from /api/brand/...; only short versions are read here, not the images.
+    const look = (await tx.query<{ logo_v: string | null; accent_color: string | null; favicon_v: string | null; header_style: "both" | "logo" | "name"; name_font: string | null; name_color: string | null }>(
+      "SELECT left(md5(logo), 10) AS logo_v, accent_color, left(md5(favicon), 10) AS favicon_v, header_style, name_font, name_color FROM brands WHERE id = $1", [chosen.id]))[0];
     return {
-      user, brands, brand: { ...chosen, packageId: pkg.id, logo: look?.logo ?? null, accentColor: look?.accent_color ?? null, favicon: look?.favicon ?? null, headerStyle: look?.header_style ?? "both", nameFont: look?.name_font ?? null, nameColor: look?.name_color ?? null },
+      user, brands, brand: { ...chosen, packageId: pkg.id, logo: brandImageUrl(chosen.id, "logo", look?.logo_v ?? null), accentColor: look?.accent_color ?? null, favicon: brandImageUrl(chosen.id, "favicon", look?.favicon_v ?? look?.logo_v ?? null), headerStyle: look?.header_style ?? "both", nameFont: look?.name_font ?? null, nameColor: look?.name_color ?? null },
       isOwner: access.isOwner, staffId: access.staffId,
       menus: effectiveMenus(pkg.features, { brand: Object.fromEntries(overrides.map((o) => [o.menu, o.enabled])) }),
       countries: visibleCountries(access, all),

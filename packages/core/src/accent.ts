@@ -29,6 +29,14 @@ export const BRAND_FONTS: { name: string; weight: number; style: string }[] = [
   { name: "Pacifico", weight: 400, style: "Handwritten" },
 ];
 
+/** Where a brand's logo or browser icon is served from (v changes when the image changes, so it can be cached for good). */
+export function brandImageUrl(brandId: string, kind: "logo" | "favicon", version: string | null): string | null {
+  return version ? `/api/brand/${brandId}/${kind}?v=${version}` : null;
+}
+
+/** Sent by the settings form when the logo or icon wasn't changed (so the image itself isn't sent back). */
+export const KEEP_IMAGE = "keep";
+
 /** Shown on sign-in pages when a brand hasn't written its own heading. */
 export const DEFAULT_SIGN_IN_HEADING = "Sign in to CRM System";
 

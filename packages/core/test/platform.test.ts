@@ -113,6 +113,16 @@ describe("brand look (white label)", () => {
     }
     // The database refuses an SVG logo even if the check above were bypassed.
     await expect(as((tx) => tx.query("UPDATE brands SET logo = 'data:image/svg+xml;base64,PHN2Zz4=' WHERE id = $1", [b.brandId]))).rejects.toThrow();
+    // Images are served as files; "keep" leaves them unchanged; nothing for a closed or unknown brand.
+    const { brandImage, KEEP_IMAGE } = await import("../src");
+    const img = await withBrand(db, {}, (tx) => brandImage(tx, b.brandId, "logo"));
+    expect(img?.type).toBe("image/png");
+    expect(img?.bytes.slice(1, 4)).toEqual(new Uint8Array([80, 78, 71]));    // "PNG"
+    expect((await withBrand(db, {}, (tx) => brandImage(tx, b.brandId, "favicon")))?.type).toBe("image/png");
+    await as((tx) => updateBrandLook(tx, b.brandId, { name: "CIY.Club", logo: KEEP_IMAGE, favicon: KEEP_IMAGE, accentColor: null, website: null, contactEmail: null, contactPhone: null, callingCode: "60" }, { type: "user", id: b.ownerId }));
+    expect((await as((tx) => getBrandLook(tx, b.brandId)))!.logo).toBe(logo);
+    expect(await withBrand(db, {}, (tx) => brandImage(tx, crypto.randomUUID(), "logo"))).toBeNull();
+    expect(await withBrand(db, {}, (tx) => brandImage(tx, "not-an-id", "logo"))).toBeNull();
     expect(accentPalette("#0EA5E9").ink).toBe("#0F172A");
     expect(accentPalette("#0F766E").ink).toBe("#FFFFFF");
     expect(accentPalette(null).accent).toBe("#0F766E");

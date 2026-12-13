@@ -4,9 +4,11 @@
 import { useState } from "react";
 
 export function LogoInput({ name, initial, onChange }: { name: string; initial?: string | null; onChange?: (v: string) => void }) {
+  // Shown: the current image (by address) or a newly picked one. Sent: "keep" until it's changed.
   const [value, setValue] = useState(initial ?? "");
+  const [sent, setSent] = useState(initial ? "keep" : "");
   const [error, setError] = useState<string | null>(null);
-  const set = (v: string) => { setValue(v); onChange?.(v); };
+  const set = (v: string) => { setValue(v); setSent(v); onChange?.(v); };
   const pick = async (file: File | undefined) => {
     setError(null);
     if (!file) return;
@@ -33,7 +35,7 @@ export function LogoInput({ name, initial, onChange }: { name: string; initial?:
         {value ? <button type="button" className="btn" onClick={() => set("")}>Remove</button> : null}
       </div>
       <span className="muted" style={{ fontSize: 13 }}>PNG with a transparent background works best. A square logo suits "Logo and name"; a wide logo suits "Logo only".</span>
-      <input type="hidden" name={name} value={value} />
+      <input type="hidden" name={name} value={sent} />
       {error ? <span className="error" role="alert">{error}</span> : null}
     </div>
   );

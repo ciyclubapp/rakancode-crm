@@ -4,6 +4,9 @@ import type { Database, Tx } from "./db";
 import { withMaster, withPlatform } from "./db";
 import { audit } from "./audit";
 
+import { brandImageUrl } from "./accent";
+
+/** logo and favicon are image addresses (not the images). */
 export interface HostLook { brandId: string; name: string; logo: string | null; accentColor: string | null; favicon: string | null; headerStyle: "both" | "logo" | "name"; nameFont: string | null; signInHeading: string | null; nameColor: string | null }
 
 export class WebAddressError extends Error {}
@@ -18,9 +21,9 @@ export function normaliseHost(raw: string | null | undefined): string | null {
 export async function lookForHost(tx: Tx, host: string | null): Promise<HostLook | null> {
   const h = normaliseHost(host);
   if (!h) return null;
-  const r = (await tx.query<{ brand_id: string; name: string; logo: string | null; accent_color: string | null; favicon: string | null; header_style: "both" | "logo" | "name"; name_font: string | null; sign_in_heading: string | null; name_color: string | null }>(
+  const r = (await tx.query<{ brand_id: string; name: string; logo_v: string | null; accent_color: string | null; favicon_v: string | null; header_style: "both" | "logo" | "name"; name_font: string | null; sign_in_heading: string | null; name_color: string | null }>(
     "SELECT * FROM brand_look_for_host($1)", [h]))[0];
-  return r ? { brandId: r.brand_id, name: r.name, logo: r.logo, accentColor: r.accent_color, favicon: r.favicon, headerStyle: r.header_style, nameFont: r.name_font, signInHeading: r.sign_in_heading, nameColor: r.name_color } : null;
+  return r ? { brandId: r.brand_id, name: r.name, logo: brandImageUrl(r.brand_id, "logo", r.logo_v), accentColor: r.accent_color, favicon: brandImageUrl(r.brand_id, "favicon", r.favicon_v ?? r.logo_v), headerStyle: r.header_style, nameFont: r.name_font, signInHeading: r.sign_in_heading, nameColor: r.name_color } : null;
 }
 
 export async function listWebAddresses(db: Database, masterId: string, brandId: string): Promise<{ host: string; created_at: string }[]> {

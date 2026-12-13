@@ -3,7 +3,7 @@
 import type { Tx } from "./db";
 import { audit, type Actor } from "./audit";
 import { normalisePhone } from "./leads";
-import { BRAND_FONTS, type HeaderStyle } from "./accent";
+import { BRAND_FONTS, KEEP_IMAGE, type HeaderStyle } from "./accent";
 
 export interface BrandLook {
   name: string; logo: string | null; accent_color: string | null;
@@ -29,11 +29,14 @@ export interface BrandLookInput {
 export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookInput, actor: Actor): Promise<void> {
   const name = input.name.trim().replace(/\s+/g, " ");
   if (name.length < 2 || name.length > 80) throw new BrandLookError("The brand name needs 2 to 80 characters.");
-  const logo = input.logo?.trim() || null;
+  const before = await getBrandLook(tx, brandId);
+  if (!before) throw new BrandLookError("Brand not found.");
+  // "keep" means the image wasn't touched in the form (it isn't sent back, it can be large).
+  const logo = input.logo === KEEP_IMAGE ? before.logo : input.logo?.trim() || null;
   if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 300000)) {
     throw new BrandLookError("The logo must be a PNG, JPEG or WebP image under about 200 KB.");
   }
-  const favicon = input.favicon?.trim() || null;
+  const favicon = input.favicon === KEEP_IMAGE ? before.favicon : input.favicon?.trim() || null;
   if (favicon && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(favicon) || favicon.length > 60000)) {
     throw new BrandLookError("The browser icon must be a small PNG image.");
   }
@@ -60,8 +63,6 @@ export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookI
   const phone = input.contactPhone?.trim() ? normalisePhone(input.contactPhone, input.callingCode) : null;
   if (input.contactPhone?.trim() && !phone) throw new BrandLookError("Enter the contact number with its country code.");
 
-  const before = await getBrandLook(tx, brandId);
-  if (!before) throw new BrandLookError("Brand not found.");
   const after: BrandLook = { name, logo, accent_color: accent, favicon, header_style: headerStyle, name_font: font, sign_in_heading: heading, name_color: nameColor, website, contact_email: email, contact_phone: phone };
   await tx.query(
     `UPDATE brands SET name = $2, logo = $3, accent_color = $4, website = $5, contact_email = $6, contact_phone = $7,
@@ -77,4 +78,16 @@ export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookI
   }
 }
 
-export { accentPalette, BRAND_FONTS, fontHref, fontStyle, DEFAULT_SIGN_IN_HEADING, type HeaderStyle } from "./accent";
+export { accentPalette, BRAND_FONTS, fontHref, fontStyle, DEFAULT_SIGN_IN_HEADING, brandImageUrl, KEEP_IMAGE, type HeaderStyle } from "./accent";
+
+/** A brand's logo or browser icon as an image file, for /api/brand/{id}/{kind}. Null if none. */
+export async function brandImage(tx: Tx, brandId: string, kind: "logo" | "favicon"): Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(brandId)) return null;
+  const v = (await tx.query<{ v: string | null }>("SELECT brand_image($1, $2) AS v", [brandId, kind]))[0]?.v;
+  const m = v?.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  const bin = atob(m[2]!);
+  const bytes = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { type: m[1]!, bytes };
+}

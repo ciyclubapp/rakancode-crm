@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: Brand images served as files
+
+- Fixed: with a large logo (CIY.Club's is 131 KB) the Settings page broke on Cloudflare: the logo was written into the page about eight times and part of the page showed as text. Logos and browser icons are now served from /api/brand/{brand}/{logo|favicon} as cached image files (migration 0019); pages carry only their address. The settings form sends an image back only when it was changed or removed.
+
 ## Unreleased: Sign-in heading back, brand name colour
 
 - Sign-in heading per brand is back in Settings → Brand (empty means "Sign in to CRM System").

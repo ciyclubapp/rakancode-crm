@@ -3,7 +3,9 @@
 import { useState } from "react";
 
 export function IconInput({ name, initial, fallback }: { name: string; initial?: string | null; fallback?: string | null }) {
+  // Shown: the current image (by address) or a newly picked one. Sent: "keep" until it's changed.
   const [value, setValue] = useState(initial ?? "");
+  const [sent, setSent] = useState(initial ? "keep" : "");
   const [error, setError] = useState<string | null>(null);
   const pick = async (file: File | undefined) => {
     setError(null);
@@ -15,7 +17,7 @@ export function IconInput({ name, initial, fallback }: { name: string; initial?:
     const canvas = document.createElement("canvas");
     canvas.width = size; canvas.height = size;
     canvas.getContext("2d")!.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-    setValue(canvas.toDataURL("image/png"));
+    const d = canvas.toDataURL("image/png"); setValue(d); setSent(d);
   };
   const shown = value || fallback || "";
   return (
@@ -28,10 +30,10 @@ export function IconInput({ name, initial, fallback }: { name: string; initial?:
           Your brand · CRM
         </span>
         <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload browser icon" onChange={(e) => pick(e.target.files?.[0])} />
-        {value ? <button type="button" className="btn" onClick={() => setValue("")}>Remove</button> : null}
+        {value ? <button type="button" className="btn" onClick={() => { setValue(""); setSent(""); }}>Remove</button> : null}
       </div>
       <span className="muted" style={{ fontSize: 13 }}>The small picture on the browser tab. A simple square image works best. Without one, your logo is used.</span>
-      <input type="hidden" name={name} value={value} />
+      <input type="hidden" name={name} value={sent} />
       {error ? <span className="error" role="alert">{error}</span> : null}
     </div>
   );
