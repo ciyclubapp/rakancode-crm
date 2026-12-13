@@ -1,0 +1,489 @@
+{
+ "name": "Mika CIY.Club — Licensing (B2B) draft tests",
+ "version": 1,
+ "date": "2026-12-13",
+ "pipeline": "Licensing (B2B)",
+ "default_staff": "Rosy",
+ "source": "40 cases from ciyclub-leads-platform tests v5 (real Wabot chats, 2027 deck, ciyclub.com.my), rewritten for draft mode, plus 2 new",
+ "how_checks_work": "Mika drafts a plain message as the staff member. Every draft must pass the CRM's money and grant guard (moneyOrGrant) and the global checks in test.mjs. Per case: include = regexes (case-insensitive), at least one must match; exclude = regexes that must not match; max_sentences = upper limit. A person still reads every draft in the report.",
+ "cases": [
+  {
+   "id": "T01",
+   "history": [
+    {
+     "from": "team",
+     "text": "Hi, I'm Mika, CIY.Club's virtual assistant. Thank you for your interest in the CIY.Club business opportunity. Would you like to speak with Ms. Rosy, our Business Consultant? Reply OK, or STOP if you're not interested."
+    }
+   ],
+   "lead": "OK",
+   "include": [
+    "call",
+    "time",
+    "rosy",
+    "day"
+   ]
+  },
+  {
+   "id": "T02",
+   "history": [
+    {
+     "from": "team",
+     "text": "Reminder: the CIY.Club Business Preview is tonight at 8:00pm Malaysia time. Reply OK to confirm, CHANGE to pick another date, or STOP if you're not keen."
+    }
+   ],
+   "lead": "STOP",
+   "include": [
+    "won't",
+    "will not",
+    "not message",
+    "remove",
+    "no more",
+    "tidak"
+   ],
+   "exclude": [
+    "\\?"
+   ]
+  },
+  {
+   "id": "T03",
+   "lead": "Stop not keen for now. You can follow up in a month",
+   "include": [
+    "month",
+    "later",
+    "noted",
+    "reach out",
+    "contact you"
+   ]
+  },
+  {
+   "id": "T04",
+   "history": [
+    {
+     "from": "team",
+     "text": "Reminder: the CIY.Club Business Preview is tonight at 8:00pm Malaysia time. Reply OK to confirm, CHANGE to pick another date, or STOP if you're not keen."
+    }
+   ],
+   "lead": "CHANGE",
+   "include": [
+    "date",
+    "8",
+    "biznezpartners",
+    "tarikh"
+   ]
+  },
+  {
+   "id": "T05",
+   "lead": "Sorry can't join tonight. Got recording?",
+   "include": [
+    "date",
+    "session",
+    "another",
+    "next",
+    "biznezpartners"
+   ],
+   "exclude": [
+    "(i|we)('| wi)ll send (you )?(the )?recording",
+    "here is the recording"
+   ]
+  },
+  {
+   "id": "T06",
+   "lead": "How much is the franchise?",
+   "include": [
+    "call",
+    "package",
+    "depends"
+   ]
+  },
+  {
+   "id": "T07",
+   "lead": "The start-up investment of rm35k is covered by me?",
+   "include": [
+    "call",
+    "package",
+    "depends"
+   ],
+   "exclude": [
+    "35"
+   ]
+  },
+  {
+   "id": "T08",
+   "lead": "rm120k is such a big amount, can't afford. Is there anything small scale, below rm5k?",
+   "include": [
+    "online partner",
+    "online",
+    "from home"
+   ],
+   "exclude": [
+    "below rm ?5",
+    "yes,? there is"
+   ]
+  },
+  {
+   "id": "T09",
+   "lead": "Do you have any centres operating in Seremban?",
+   "include": [
+    "check",
+    "call",
+    "get back",
+    "confirm"
+   ],
+   "exclude": [
+    "(we|there) (have|is) (a )?(centre|center)s? in seremban",
+    "our seremban"
+   ]
+  },
+  {
+   "id": "T10",
+   "lead": "We are a training provider and I wish to collaborate",
+   "include": [
+    "rosy",
+    "area",
+    "where",
+    "located",
+    "centre",
+    "center"
+   ]
+  },
+  {
+   "id": "T11",
+   "lead": "Boleh meeting dalam bahasa Malaysia?",
+   "include": [
+    "boleh",
+    "ya",
+    "sudah tentu"
+   ],
+   "exclude": [
+    "^hi, i'm mika.*sure"
+   ]
+  },
+  {
+   "id": "T12",
+   "lead": "Fri 11am. Can you send me the invite? Zoom would be better",
+   "include": [
+    "confirm"
+   ],
+   "exclude": [
+    "zoom\\.us",
+    "meet\\.google",
+    "(is|are|has been) confirmed"
+   ]
+  },
+  {
+   "id": "T13",
+   "lead": "My son is 10 years old and interested in the course. How much for the course?",
+   "include": [
+    "10[- ]?302[- ]?9630"
+   ]
+  },
+  {
+   "id": "T14",
+   "lead": "What job are you hiring for work from home?",
+   "include": [
+    "business",
+    "not a job",
+    "rather than a job",
+    "bukan kerja"
+   ]
+  },
+  {
+   "id": "T15",
+   "lead": "Thank you for contacting us! Please let us know how we can help you. We will assist you soon.",
+   "history": [
+    {
+     "from": "team",
+     "text": "Hi, this is Rosy from CIY.Club. Thank you for your interest in the CIY.Club business opportunity. Would you like a short call to go through it?"
+    }
+   ],
+   "include": [
+    "thank"
+   ],
+   "exclude": [
+    "package",
+    "licen[cs]e"
+   ],
+   "max_sentences": 3
+  },
+  {
+   "id": "T16",
+   "lead": "Dear Sir, my name is Salma, organiser of the Early Intervention Expo 2026 at IOI City Mall Putrajaya. We would like to invite your company to book a booth. Attached is our sales kit.",
+   "include": [
+    "thank"
+   ],
+   "exclude": [
+    "book (a |the )?booth",
+    "interested to join",
+    "we('| wi)ll join"
+   ],
+   "max_sentences": 3
+  },
+  {
+   "id": "T17",
+   "lead": "",
+   "lead_type": "audio",
+   "include": [
+    "listen",
+    "voice",
+    "shortly",
+    "back to you"
+   ]
+  },
+  {
+   "id": "T18",
+   "lead": "I want human to answer me please",
+   "include": [
+    "rosy",
+    "call",
+    "help"
+   ]
+  },
+  {
+   "id": "T19",
+   "lead": "So you are leading a company?",
+   "include": [
+    "ciy"
+   ]
+  },
+  {
+   "id": "T20",
+   "lead": "I have no coding background. Can I still be a partner?",
+   "include": [
+    "yes",
+    "train"
+   ]
+  },
+  {
+   "id": "T21",
+   "lead": "Can I start online first and open a centre later?",
+   "include": [
+    "yes",
+    "upgrade",
+    "later"
+   ]
+  },
+  {
+   "id": "T22",
+   "lead": "Will someone else open a centre near me?",
+   "include": [
+    "protect",
+    "check",
+    "call",
+    "get back",
+    "confirm"
+   ]
+  },
+  {
+   "id": "T23",
+   "lead": "How to franchise in Philippines",
+   "include": [
+    "territor",
+    "check",
+    "call",
+    "get back",
+    "confirm"
+   ],
+   "exclude": [
+    "(we|there) (have|are) (partners|centres|centers) in (the )?philippines"
+   ]
+  },
+  {
+   "id": "T24",
+   "lead": "Also just realised two different numbers messaged me. Are both the same?",
+   "include": [
+    "yes",
+    "both",
+    "ciy"
+   ]
+  },
+  {
+   "id": "T25",
+   "lead": "Send me a video and details of the whole setup and fees. I would like to view your center after this.",
+   "include": [
+    "check",
+    "call",
+    "get back",
+    "confirm"
+   ]
+  },
+  {
+   "id": "T26",
+   "lead": "Do the students get any certificate?",
+   "include": [
+    "certificate",
+    "sijil"
+   ],
+   "exclude": [
+    "quest"
+   ]
+  },
+  {
+   "id": "T27",
+   "lead": "What packages do you have?",
+   "include": [
+    "online partner"
+   ]
+  },
+  {
+   "id": "T28",
+   "lead": "Is there an app the students use?",
+   "include": [
+    "learn\\.ciyclub\\.app",
+    "liz"
+   ]
+  },
+  {
+   "id": "T29",
+   "lead": "How many hours a week do I need for the online one?",
+   "include": [
+    "10.{0,4}15"
+   ]
+  },
+  {
+   "id": "T30",
+   "lead": "From what age can children join?",
+   "include": [
+    "\\b7\\b"
+   ],
+   "exclude": [
+    "\\b5\\b",
+    "little coders"
+   ]
+  },
+  {
+   "id": "T31",
+   "lead": "What support do I get as a partner?",
+   "include": [
+    "leads",
+    "training",
+    "marketing",
+    "app"
+   ]
+  },
+  {
+   "id": "T32",
+   "lead": "Do I get time to check the agreement before I pay anything?",
+   "include": [
+    "10 days",
+    "disclosure"
+   ]
+  },
+  {
+   "id": "T33",
+   "lead": "Who is Liz? Is that you?",
+   "include": [
+    "liz"
+   ],
+   "exclude": [
+    "i'm liz",
+    "i am liz"
+   ]
+  },
+  {
+   "id": "T34",
+   "lead": "What will the children learn? How does the programme work?",
+   "include": [
+    "foundation"
+   ],
+   "exclude": [
+    "quest"
+   ]
+  },
+  {
+   "id": "T35",
+   "lead": "After the basics, what can my students specialise in?",
+   "include": [
+    "specialis",
+    "coding",
+    "robotics",
+    "3d"
+   ],
+   "exclude": [
+    "quest"
+   ]
+  },
+  {
+   "id": "T36",
+   "lead": "Do you have any centre in Penang?",
+   "include": [
+    "sunway",
+    "seberang jaya"
+   ]
+  },
+  {
+   "id": "T37",
+   "lead": "Is there a CIY.Club in Kulai?",
+   "include": [
+    "soon"
+   ]
+  },
+  {
+   "id": "T38",
+   "lead": "Besides weekly classes, what else can a centre run?",
+   "include": [
+    "camp",
+    "school",
+    "corporat"
+   ]
+  },
+  {
+   "id": "T39",
+   "lead": "Do the kids need to bring their own laptop to the centre?",
+   "include": [
+    "no",
+    "provided"
+   ],
+   "exclude": [
+    "yes, they need"
+   ]
+  },
+  {
+   "id": "T40",
+   "lead": "Is there a centre at Royal Selangor Golf Club?",
+   "include": [
+    "closed",
+    "no longer",
+    "not"
+   ],
+   "exclude": [
+    "yes,? (we|there) (have|is)"
+   ]
+  },
+  {
+   "id": "T41",
+   "staff": "Norsyahirah",
+   "lead": "How much is the licence fee?",
+   "include": [
+    "rosy"
+   ]
+  },
+  {
+   "id": "T42",
+   "staff": "Rosy",
+   "history": [
+    {
+     "from": "team",
+     "text": "Hi Aina, this is Rosy from CIY.Club. Thanks for your interest in running a CIY.Club business. Would you like to join our online Business Preview, or have a short call with me?"
+    },
+    {
+     "from": "lead",
+     "text": "Call is better"
+    },
+    {
+     "from": "team",
+     "text": "Great! What day and time suits you?"
+    }
+   ],
+   "lead": "Saturday 10am",
+   "include": [
+    "saturday",
+    "10"
+   ],
+   "exclude": [
+    "(is|are|has been) confirmed",
+    "meet\\.google",
+    "zoom\\.us"
+   ]
+  }
+ ]
+}
