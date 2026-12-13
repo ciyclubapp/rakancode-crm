@@ -7,7 +7,7 @@ import { MikaLeadCard } from "@/components/MikaLeadCard";
 import { mikaStatus } from "@/lib/ai";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
-import { whatsappApi } from "@/lib/whatsapp";
+import { whatsappApiFor } from "@/lib/whatsapp";
 import { dayLabel, timeLabel } from "@/lib/people";
 import { ConversationList, contactLabel, Avatar, StageChip } from "../ConversationList";
 import { Refresh } from "../Refresh";
@@ -42,8 +42,8 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
 
   let templates: MetaTemplate[] = [];
   let templateError: string | null = null;
-  const api = whatsappApi();
   const linked = number?.kind === "whatsapp_linked";
+  const api = linked ? null : await whatsappApiFor(c.brand.id, number?.waba_id ?? null);
   const gateway = linked ? gatewayApi() : null;
   if (api && number?.waba_id && !linked) {
     try { templates = await api.listTemplates(number.waba_id); } catch (e) { templateError = e instanceof Error ? e.message : "Couldn't load templates"; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Connect WhatsApp
+
+- Brands connect their own official numbers in Settings → WhatsApp numbers with Meta's Embedded Signup. Tokens and PINs are stored sealed (migration 0025, `WHATSAPP_TOKEN_KEY`). Sends use the brand's own token.
+
 ## Unreleased: brands manage their own WhatsApp numbers (decision 0009, 14 Dec)
 
 - **Settings → WhatsApp numbers:** the brand's numbers and their state. People with the new permission **Manage WhatsApp numbers** (owner, Super Admins and Directors by default) add a number to link by QR (risk box, Business package and above), link it (QR or 8-character code) and unlink it, from their own Settings. Every action is in the brand's audit log.

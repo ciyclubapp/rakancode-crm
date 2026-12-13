@@ -18,3 +18,12 @@ Rakancode Technologies became an approved Meta Tech Provider on 14 Dec 2026, so 
 - **Numbers linked by QR:** the brand adds, scans and unlinks them in the same Settings page, after ticking the risk box (Business package and above; never-link list still applies).
 - **Who in the brand:** people with the permission **Manage WhatsApp numbers** (`whatsapp.manage`, sensitive): the owner, Super Admins and Directors by default; others only if granted.
 - **Master Admin:** keeps the Platform console as a fallback for any brand (manual connect, link, pause, unlink), always logged with a reason.
+
+## Connect WhatsApp, built (14 Dec)
+
+- Settings → WhatsApp numbers → **Connect WhatsApp** opens Meta's Embedded Signup (configuration in the Rakancode CRM app, 5173504279543369). Only people with "Manage WhatsApp numbers" see it.
+- The browser only ever holds the one-off code and the chosen IDs. The server exchanges the code (it lives 30 seconds), reads the number with the brand's own token, subscribes our app to the WABA's webhooks, registers the number with a random six-digit PIN, and stores the number. If Meta refuses any step, nothing is stored.
+- Each brand's business token and PIN are sealed with AES-256-GCM, keyed by the Worker secret `WHATSAPP_TOKEN_KEY`, and stored in `waba_tokens` and `channel_accounts.pin_cipher` (migration 0025). The database never holds them as plain text. Each sealed value is bound to its own WABA or number, so it can't be moved to another row. A WABA belongs to one workspace only.
+- Sending uses the brand's own token where one exists, otherwise the server-wide `WHATSAPP_TOKEN` (numbers added from the Master Admin console).
+- Coexistence numbers (a FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING finish, where the number stays on the WhatsApp Business app) are not registered.
+- Meta bills message fees to the brand's own business account: the brand adds a payment method in WhatsApp Manager.

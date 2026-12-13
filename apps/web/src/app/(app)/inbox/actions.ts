@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { withBrand, prepareSend, markSent, markFailed, startConversation, ChannelError, MetaError } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireWritableContext, ReadOnlyBrand } from "@/lib/context";
-import { whatsappApi } from "@/lib/whatsapp";
+import { whatsappApiFor } from "@/lib/whatsapp";
 import { gatewayApi } from "@/lib/gateway";
 import { GatewayError } from "@rakancode/core";
 
@@ -32,7 +32,7 @@ async function send(conversationId: string, out: Parameters<typeof prepareSend>[
       if (out.kind !== "text" || !p.to) throw new GatewayError("Only text messages to a known number can be sent here.");
       waId = await gw.send(p.channelAccountId, p.to, out.body.trim());
     } else {
-      const api = whatsappApi();
+      const api = await whatsappApiFor(c.brand.id, p.wabaId);
       if (!api || !p.phoneNumberId) throw new MetaError("WhatsApp isn't set up on this server yet.");
       waId = out.kind === "text"
         ? await api.sendText(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.body.trim())

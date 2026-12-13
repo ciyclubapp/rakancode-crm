@@ -3,7 +3,9 @@
 // numbers" add numbers to link by QR, link and unlink them. Every action is in the brand's audit log.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { withBrand, brandAddLinkedNumber, brandLinkedNumber, ChannelError, GatewayError, type LinkMethod } from "@rakancode/core";
+import { withBrand, brandAddLinkedNumber, brandLinkedNumber, connectWithEmbeddedSignup, ChannelError, GatewayError, MetaError, type LinkMethod } from "@rakancode/core";
+import { appEnv } from "@/lib/env";
+import { embeddedSignupSettings } from "@/lib/whatsapp";
 import { database } from "@/lib/db";
 import { requireContext, requireWritableContext, ReadOnlyBrand } from "@/lib/context";
 import { gatewayApi } from "@/lib/gateway";
@@ -81,4 +83,35 @@ export async function brandUnlinkAction(accountId: string, _prev: LinkStatus | n
   }
   revalidatePath("/settings");
   return { ok: true, state: "unlinked", message: "Unlinked. The phone no longer lists this device." };
+}
+
+export type ConnectResult = { ok: boolean; message: string };
+
+/**
+ * "Connect WhatsApp": the browser finished Meta's Embedded Signup pop-up and sends the code and the chosen
+ * number's IDs. The code lives 30 seconds, so this runs straight away. Only public IDs and the one-off code
+ * come from the browser; the app secret and the token never go to it.
+ */
+export async function connectOfficialNumberAction(input: { code: string; wabaId: string; phoneNumberId: string; businessId?: string | null; event?: string | null; pipeline?: string | null }): Promise<ConnectResult> {
+  let c;
+  try { c = await requireWritableContext(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
+  const env = appEnv();
+  const settings = embeddedSignupSettings();
+  if (!settings) return { ok: false, message: "Connect WhatsApp isn't set up on this server yet." };
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  try {
+    await connectWithEmbeddedSignup(database(), c.access, {
+      code: str(input.code, 2000), wabaId: str(input.wabaId, 30), phoneNumberId: str(input.phoneNumberId, 30),
+      businessId: str(input.businessId, 30) || null, event: str(input.event, 60) || null, pipelineKey: str(input.pipeline, 60) || null,
+    }, {
+      appId: settings.appId, appSecret: env.WHATSAPP_APP_SECRET!, tokenKey: env.WHATSAPP_TOKEN_KEY!, graphVersion: settings.graphVersion,
+      base: env.ENVIRONMENT === "local" && process.env.WHATSAPP_API_BASE ? process.env.WHATSAPP_API_BASE : undefined,
+    });
+  } catch (e) {
+    if (e instanceof ChannelError || e instanceof MetaError) return { ok: false, message: e.message };
+    console.error("connect whatsapp failed", e instanceof Error ? e.message : String(e));
+    return { ok: false, message: "Something went wrong while connecting. Please try again." };
+  }
+  revalidatePath("/settings");
+  return { ok: true, message: "Connected. New chats on this number now arrive in the Inbox." };
 }

@@ -21,6 +21,13 @@ export interface AppEnv {
   WHATSAPP_TOKEN?: string;
   WHATSAPP_APP_SECRET?: string;
   WHATSAPP_VERIFY_TOKEN?: string;
+  /** "Connect WhatsApp" (Meta Embedded Signup, decision 0009): the Rakancode CRM Meta app's ID and the
+   *  Embedded Signup configuration ID (both public settings), and WHATSAPP_TOKEN_KEY (secret, entered by a
+   *  person) that seals each brand's business token before it is stored. The code exchange uses
+   *  WHATSAPP_APP_SECRET, which is this same app's secret. */
+  META_APP_ID?: string;
+  WHATSAPP_ES_CONFIG_ID?: string;
+  WHATSAPP_TOKEN_KEY?: string;
   /** Graph API version, e.g. v27.0. */
   WHATSAPP_GRAPH_VERSION?: string;
   /** Mika's AI model: the Anthropic API key is a secret entered by a person. AI_MODEL and AI_BASE_URL

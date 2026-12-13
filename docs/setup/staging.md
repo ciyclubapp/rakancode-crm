@@ -63,3 +63,10 @@ The gateway (Go, `gateway/`) runs in a Cloudflare Container started by the Worke
 3. **Never-link list.** `NEVER_LINK` in `wrangler.jsonc` (the gateway refuses these) and the `never_link_numbers` table (the CRM refuses them). Both hold CIY.Club's Meta Verified number +60 11-5665 2055.
 4. **Linking.** Platform console → the brand → WhatsApp numbers → "Add a number to link by QR" (Business package and above; tick the risk box) → "Show the code" → scan on that number's phone (WhatsApp → Linked devices → Link a device), or use the 8-character code. Only that number's phone can finish; any other phone is unlinked straight away.
 5. **Alerts.** Logged out, restricted or wrong phone: the brand's owners and the Master Admins are emailed at once. Down for 10+ minutes: one email per outage (5-minute cron, which also wakes the gateway if Cloudflare restarted it).
+
+## Connect WhatsApp (Embedded Signup)
+
+1. Meta app Rakancode CRM → Facebook Login for Business → Configurations: login variation **WhatsApp Embedded Signup**, product **WhatsApp Cloud API** only, token **Never** expires, assets **WhatsApp accounts**, permissions whatsapp_business_management and whatsapp_business_messaging. Put the configuration ID in `WHATSAPP_ES_CONFIG_ID` (wrangler.jsonc, not a secret).
+2. Facebook Login for Business → Settings: Client OAuth login, Web OAuth login, Enforce HTTPS, Embedded browser OAuth login, Strict mode and Login with the JavaScript SDK all on. Add every domain the CRM is served from to Allowed domains and Valid OAuth redirect URIs.
+3. Secret `WHATSAPP_TOKEN_KEY`: 64 random characters, entered by a person. Changing it later makes the stored tokens unreadable, so brands would have to connect again.
+4. `WHATSAPP_APP_SECRET` must be the Rakancode CRM app's secret (it signs webhooks and does the code exchange).

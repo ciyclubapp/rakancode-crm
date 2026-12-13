@@ -1,15 +1,17 @@
 "use client";
 // Settings → WhatsApp numbers: the brand's numbers and their state; add a number to link by QR.
-// Official numbers are connected with Meta's "Connect WhatsApp" (coming next).
+// Official numbers are connected with Meta's "Connect WhatsApp" (Embedded Signup).
 import { useActionState } from "react";
 import { addLinkedNumberAction } from "./whatsapp/actions";
+import { ConnectWhatsApp } from "./ConnectWhatsApp";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 const LINK_LABEL: Record<string, string> = { connected: "Connected", linked: "Linked", pairing: "Waiting for the scan", disconnected: "Reconnecting", logged_out: "Unlinked by the phone: scan again", banned: "Restricted by WhatsApp", wrong_number: "Wrong phone scanned", error: "Problem", unlinked: "Not linked yet" };
 
 export interface NumberView { id: string; display_name: string; phone: string; status: string; kind: string; link_state: string | null }
 
-export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink }: { numbers: NumberView[]; pipelines: { key: string; name: string }[]; canManage: boolean; canLink: boolean }) {
+export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink, signup }: { numbers: NumberView[]; pipelines: { key: string; name: string }[]; canManage: boolean; canLink: boolean;
+  signup: { appId: string; configId: string; graphVersion: string } | null }) {
   const [s, action, pending] = useActionState(addLinkedNumberAction, null);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -35,7 +37,9 @@ export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink }: { nu
         <>
           <section>
             <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Connect an official number</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>With Meta's "Connect WhatsApp" (sign in with your Meta Business account; no QR, no ban risk). Coming next.</p>
+            <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>Sign in with your Meta Business account and choose the number. It uses WhatsApp's official API: no QR, no ban risk.
+              Meta bills its message fees to your own business account, so add a payment method in WhatsApp Manager afterwards.</p>
+            {signup ? <ConnectWhatsApp {...signup} pipelines={pipelines} /> : <p className="muted" style={{ margin: 0, fontSize: 14 }}>Not switched on on this server yet.</p>}
           </section>
           {canLink ? (
             <details open={s?.message ? true : undefined}>

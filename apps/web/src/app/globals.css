@@ -27,6 +27,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .field input, .field select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
 .muted { color: var(--muted); }
 .error { color: #B91C1C; font-size: 14px; }
+.ok { color: #047857; font-size: 14px; }
+[data-theme="dark"] .ok { color: #6EE7B7; }
 .tabs { display: none; }
 @media (max-width: 760px) {
   .side { display: none; }

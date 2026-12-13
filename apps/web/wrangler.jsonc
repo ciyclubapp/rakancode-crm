@@ -22,6 +22,9 @@
         "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev",
         // WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN are secrets, entered by a person.
         "WHATSAPP_GRAPH_VERSION": "v27.0",
+        // "Connect WhatsApp" (Embedded Signup): the Rakancode CRM Meta app and its Embedded Signup configuration.
+        // WHATSAPP_TOKEN_KEY (seals each brand's Meta token) is a secret, entered by a person.
+        "META_APP_ID": "5173504279543369",
         // Numbers that must never be linked by QR (Meta Verified numbers), digits, comma-separated.
         // GATEWAY_SECRET and GATEWAY_DATABASE_URL are secrets, entered by a person.
         "NEVER_LINK": "601156652055"

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions } from "@rakancode/core";
 import { MikaInstructions } from "./MikaInstructions";
 import { WhatsAppNumbers } from "./WhatsAppNumbers";
+import { embeddedSignupSettings } from "@/lib/whatsapp";
 import { listNumbers } from "@rakancode/core";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
@@ -155,7 +156,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <summary><span className="set-title">WhatsApp numbers</span><span className="set-sub">{numbers.length ? `${numbers.length} number${numbers.length === 1 ? "" : "s"}` : "Connect your WhatsApp numbers"}</span></summary>
         <div className="set-body">
           <WhatsAppNumbers numbers={numbers} pipelines={pipelines.map((p) => ({ key: p.key, name: p.name }))}
-            canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} />
+            canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} signup={embeddedSignupSettings()} />
         </div>
       </details>
       {mika ? (
