@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: WhatsApp usernames and Graph API v27.0
+
+- WhatsApp usernames (migration 0013): people who hide their number behind a username are identified by Meta's business-scoped user ID. They still become leads (country from the ID) and conversations; the inbox, lead list and lead page show @username; search finds it; replies go to the user ID as Meta's `recipient` when no phone is known (the phone stays preferred when we have it).
+- One thread per person: a message is matched by user ID first, then phone, and a conversation known by phone picks up the user ID when Meta first sends it. When Meta reports a user ID change (system message), the conversation and lead follow the new ID.
+- Graph API moved to v27.0 (Meta's latest; nothing in its changelog touches the WhatsApp calls we use). `WHATSAPP_GRAPH_VERSION` var updated on staging.
+
 ## Unreleased: Phase 3 WhatsApp inbox
 
 - WhatsApp through Meta's official Cloud API (Graph API v26.0, one setting). Migration 0012: numbers (`channel_accounts`), conversations and messages, all behind the brand wall; message history can't be deleted from the app; only Master Admin mode can connect or change numbers.

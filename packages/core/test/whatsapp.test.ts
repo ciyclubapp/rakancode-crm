@@ -150,21 +150,21 @@ describe("Meta API", () => {
     } }] }] });
     expect(r.messages.map((m) => [m.waMessageId, m.profileName, m.type, m.body])).toEqual([["wamid.A", "Aisyah", "text", "Hello"], ["wamid.B", "Aisyah", "image", "My son's work"]]);
     expect(r.statuses[0]).toMatchObject({ waMessageId: "wamid.X", status: "failed", error: "More than 24 hours since their last message: send an approved template." });
-    expect(parseWebhook({ object: "page" })).toEqual({ messages: [], statuses: [] });
+    expect(parseWebhook({ object: "page" })).toEqual({ messages: [], statuses: [], userIdChanges: [] });
   });
 
   it("sends the request Meta expects and turns errors into plain words", async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const ok = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify({ messages: [{ id: "wamid.sent" }] })); }) as typeof fetch;
-    const api = new WhatsAppApi("token-123", "v26.0", ok);
+    const api = new WhatsAppApi("token-123", "v27.0", ok);
     expect(await api.sendTemplate("1453420137859040", "60123456789", "rakancode_account_ready", "en", ["Aisyah"])).toBe("wamid.sent");
-    expect(calls[0]!.url).toBe("https://graph.facebook.com/v26.0/1453420137859040/messages");
+    expect(calls[0]!.url).toBe("https://graph.facebook.com/v27.0/1453420137859040/messages");
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer token-123");
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ messaging_product: "whatsapp", recipient_type: "individual", to: "60123456789", type: "template",
       template: { name: "rakancode_account_ready", language: { code: "en" }, components: [{ type: "body", parameters: [{ type: "text", text: "Aisyah" }] }] } });
     const bad = (async () => new Response(JSON.stringify({ error: { message: "(#131030) Recipient phone number not in allowed list", code: 131030 } }), { status: 400 })) as typeof fetch;
-    await expect(new WhatsAppApi("t", "v26.0", bad).sendText("1", "60123456789", "hi")).rejects.toThrow(/approved recipients/);
-    await expect(new WhatsAppApi("t", "v26.0", bad).sendText("1", "60123456789", "hi")).rejects.toBeInstanceOf(MetaError);
+    await expect(new WhatsAppApi("t", "v27.0", bad).sendText("1", "60123456789", "hi")).rejects.toThrow(/approved recipients/);
+    await expect(new WhatsAppApi("t", "v27.0", bad).sendText("1", "60123456789", "hi")).rejects.toBeInstanceOf(MetaError);
   });
 });
 
@@ -180,5 +180,74 @@ describe("webhook end to end", () => {
     expect((await handleWebhook(db, hook("1453420137859040", [], [{ id: "wamid.out1", status: "failed", timestamp: "1", errors: [{ code: 131026 }] }]))).statuses).toBe(1);
     const otherSees = await withBrand(db, { brandId: other.brandId, userId: other.ownerId }, (tx) => tx.query("SELECT 1 FROM messages"));
     expect(otherSees).toHaveLength(0);
+  });
+});
+
+describe("WhatsApp usernames (business-scoped user IDs)", () => {
+  const withUser = (id: string, msg: Partial<{ from: string; userId: string; username: string; name: string; body: string }>) =>
+    withBrand(db, { brandId: brand.brandId }, (tx) => recordInbound(tx, brand.brandId, acct, {
+      waMessageId: id, from: msg.from ?? "", userId: msg.userId ?? null, username: msg.username ?? null, profileName: msg.name ?? null,
+      at: new Date(), type: "text", body: msg.body ?? "hello", payload: {} }));
+
+  it("a person with a username and no visible number still becomes a lead and a conversation", async () => {
+    const r = await withUser("wamid.u1", { userId: "MY.88812345678901234567", username: "aishah.mum", name: "Aishah" });
+    expect(r.leadId).toBeTruthy();
+    const lead = await asOwner((tx) => tx.query<{ phone: string | null; whatsapp_user_id: string; whatsapp_username: string; country_code: string }>(
+      "SELECT phone, whatsapp_user_id, whatsapp_username, country_code FROM leads WHERE id = $1", [r.leadId]));
+    expect(lead[0]).toMatchObject({ phone: null, whatsapp_user_id: "MY.88812345678901234567", whatsapp_username: "aishah.mum", country_code: "MY" });
+    const a = await access(brand.brandId, brand.ownerId);
+    const conv = (await asOwner((tx) => listConversations(tx, a, ["MY"], { search: "aishah.mum" })))[0]!;
+    expect(conv).toMatchObject({ contact_phone: null, contact_username: "aishah.mum" });
+    const p = await asOwner((tx) => prepareSend(tx, a, ["MY"], conv.id, { kind: "text", body: "Hi Aishah!" }));
+    expect(p).toMatchObject({ to: null, recipient: "MY.88812345678901234567" });
+  });
+
+  it("the same person keeps one thread whether Meta shows their number or not", async () => {
+    const first = await withUser("wamid.u2", { from: "60177001122", userId: "MY.99900011122233344455", name: "Ravi" });
+    const hidden = await withUser("wamid.u3", { userId: "MY.99900011122233344455", username: "ravi_k", name: "Ravi" });
+    expect(hidden.conversationId).toBe(first.conversationId);
+    const c = await asOwner((tx) => tx.query<{ contact_phone: string; contact_username: string }>("SELECT contact_phone, contact_username FROM conversations WHERE id = $1", [first.conversationId]));
+    expect(c[0]).toMatchObject({ contact_phone: "60177001122", contact_username: "ravi_k" });
+    // We still know his number, so replies go to the number.
+    const a = await access(brand.brandId, brand.ownerId);
+    const p = await asOwner((tx) => prepareSend(tx, a, ["MY"], first.conversationId, { kind: "text", body: "Hi Ravi" }));
+    expect(p).toMatchObject({ to: "60177001122", recipient: null });
+  });
+
+  it("a known phone conversation picks up the user ID when it first appears", async () => {
+    const before = await inbound("wamid.u4", "60188002233", "Old style message", "Mei");
+    const after = await withUser("wamid.u5", { from: "60188002233", userId: "MY.11122233344455566677", name: "Mei" });
+    expect(after.conversationId).toBe(before.conversationId);
+  });
+
+  it("follows Meta when a person's user ID changes", async () => {
+    const { handleWebhook } = await import("../src");
+    const r = await handleWebhook(db, parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
+      metadata: { phone_number_id: "1453420137859040" },
+      messages: [{ id: "wamid.sys", timestamp: "1", type: "system", system: { type: "user_changed_user_id", user_id: "MY.20000000000000000001", previous_user_id: "MY.88812345678901234567", body: "changed" } }],
+    } }] }] }));
+    expect(r.skipped).toBe(0);
+    const again = await withUser("wamid.u6", { userId: "MY.20000000000000000001", username: "aishah.mum" });
+    const conv = await asOwner((tx) => tx.query<{ n: number }>("SELECT count(*)::int AS n FROM conversations WHERE contact_username = 'aishah.mum'"));
+    expect(conv[0]!.n).toBe(1);
+    expect(again.duplicate).toBe(false);
+  });
+
+  it("reads usernames from Meta's webhook and sends to a user ID as recipient", async () => {
+    const r = parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
+      metadata: { phone_number_id: "1" },
+      contacts: [{ user_id: "US.13491208655302741918", profile: { name: "Sheena", username: "realsheenanelson" } }],
+      messages: [{ from_user_id: "US.13491208655302741918", id: "wamid.X1", timestamp: "1", type: "text", text: { body: "Hi" } }],
+    } }] }] });
+    expect(r.messages[0]).toMatchObject({ from: "", userId: "US.13491208655302741918", username: "realsheenanelson", profileName: "Sheena" });
+    const calls: string[] = [];
+    const ok = (async (_u: string, init: RequestInit) => { calls.push(String(init.body)); return new Response(JSON.stringify({ messages: [{ id: "w" }] })); }) as typeof fetch;
+    await new WhatsAppApi("t", "v27.0", ok).sendText("1", { phone: null, userId: "US.13491208655302741918" }, "hi");
+    const body = JSON.parse(calls[0]!);
+    expect(body.recipient).toBe("US.13491208655302741918");
+    expect(body.to).toBeUndefined();
+    await new WhatsAppApi("t", "v27.0", ok).sendText("1", { phone: "60123456789", userId: "MY.1" }, "hi");
+    expect(JSON.parse(calls[1]!)).toMatchObject({ to: "60123456789" });
+    expect(JSON.parse(calls[1]!).recipient).toBeUndefined();
   });
 });

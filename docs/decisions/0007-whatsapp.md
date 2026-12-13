@@ -12,6 +12,10 @@ Date: 13 Dec 2026. Status: accepted.
 - Free text only inside 24 hours of the contact's last message; otherwise approved templates. Templates are read from Meta when a thread opens.
 - The Inbox shows only conversations whose lead the person may see (the same rule as the Leads screen).
 
+## WhatsApp usernames (13 Dec 2026)
+
+Meta's business-scoped user ID (BSUID, e.g. `MY.1349…`) is stored on leads and conversations next to the phone. It is the first thing we match on, because it is always present while the phone can be hidden. We send by phone when we know it and by user ID (`recipient`) otherwise, never both. Leads may now have only a user ID. One-tap and zero-tap authentication templates need a phone number (we don't send those).
+
 ## Later
 
 Media download and sending, Embedded Signup, push updates in place of 5-second refresh, Mika's replies (phase 4, with the money guard).

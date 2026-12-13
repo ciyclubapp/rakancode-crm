@@ -5,7 +5,7 @@ import { withBrand, listConversations, openConversation, listNumbers, type MetaT
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { whatsappApi } from "@/lib/whatsapp";
-import { ConversationList } from "../ConversationList";
+import { ConversationList, contactLabel } from "../ConversationList";
 import { Refresh } from "../Refresh";
 import { Composer } from "./Composer";
 
@@ -38,7 +38,8 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
     try { templates = await api.listTemplates(number.waba_id); } catch (e) { templateError = e instanceof Error ? e.message : "Couldn't load templates"; }
   }
   const maySend = allowed(c, "messages.send") && !c.readOnly && number?.status === "active";
-  const title = conv.lead_name || conv.contact_name || `+${conv.contact_phone}`;
+  const title = contactLabel(conv);
+  const handle = [conv.contact_phone ? `+${conv.contact_phone}` : null, conv.contact_username ? `@${conv.contact_username}` : null].filter(Boolean).join(" · ") || "number hidden";
 
   return (
     <div className="inbox-split">
@@ -48,7 +49,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
         <a href="/inbox" className="muted inbox-back" style={{ textDecoration: "none" }}>← Inbox</a>
         <header style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
           <h1 style={{ margin: 0, fontSize: 20 }}>{title}</h1>
-          <span className="muted" style={{ fontSize: 14 }}>+{conv.contact_phone} · on {conv.number_name}</span>
+          <span className="muted" style={{ fontSize: 14 }}>{handle} · on {conv.number_name}</span>
           {conv.lead_id ? <a href={`/leads/${conv.lead_id}`} style={{ fontSize: 14 }}>Open lead{conv.stage_name ? ` (${conv.stage_name})` : ""}</a> : null}
         </header>
         <ol aria-label="Messages" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>

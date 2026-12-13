@@ -21,7 +21,7 @@ export interface AppEnv {
   WHATSAPP_TOKEN?: string;
   WHATSAPP_APP_SECRET?: string;
   WHATSAPP_VERIFY_TOKEN?: string;
-  /** Graph API version, e.g. v26.0. */
+  /** Graph API version, e.g. v27.0. */
   WHATSAPP_GRAPH_VERSION?: string;
   HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;

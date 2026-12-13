@@ -1,5 +1,5 @@
 // Talking to Meta's WhatsApp Cloud API (Graph API). No database here; `fetch` can be swapped in tests.
-export const GRAPH_VERSION = "v26.0";
+export const GRAPH_VERSION = "v27.0";
 
 export class MetaError extends Error {
   constructor(message: string, public code?: number, public status?: number) { super(message); }
@@ -28,18 +28,18 @@ export class WhatsAppApi {
     return data;
   }
 
-  async sendText(phoneNumberId: string, to: string, body: string): Promise<string> {
+  async sendText(phoneNumberId: string, to: Recipient, body: string): Promise<string> {
     const r = await this.call<{ messages: { id: string }[] }>("POST", `${phoneNumberId}/messages`, {
-      messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: false, body },
+      messaging_product: "whatsapp", recipient_type: "individual", ...address(to), type: "text", text: { preview_url: false, body },
     });
     return r.messages[0]!.id;
   }
 
-  async sendTemplate(phoneNumberId: string, to: string, name: string, language: string, params: string[]): Promise<string> {
+  async sendTemplate(phoneNumberId: string, to: Recipient, name: string, language: string, params: string[]): Promise<string> {
     const template: Record<string, unknown> = { name, language: { code: language } };
     if (params.length) template.components = [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }];
     const r = await this.call<{ messages: { id: string }[] }>("POST", `${phoneNumberId}/messages`, {
-      messaging_product: "whatsapp", recipient_type: "individual", to, type: "template", template,
+      messaging_product: "whatsapp", recipient_type: "individual", ...address(to), type: "template", template,
     });
     return r.messages[0]!.id;
   }
@@ -54,6 +54,17 @@ export class WhatsAppApi {
       return { name: t.name, language: t.language, category: t.category, status: t.status, body, params };
     });
   }
+}
+
+/** A phone number (digits with country code), or a person known only by their WhatsApp user ID. */
+export type Recipient = string | { phone?: string | null; userId?: string | null };
+
+/** Meta takes the phone number as "to" and a user ID as "recipient"; we send one, never both. */
+function address(r: Recipient): { to: string } | { recipient: string } {
+  if (typeof r === "string") return { to: r };
+  if (r.phone) return { to: r.phone };
+  if (r.userId) return { recipient: r.userId };
+  throw new MetaError("No WhatsApp number or user ID to send to.");
 }
 
 /** Plain words for the errors people will actually meet. */
@@ -83,30 +94,42 @@ export async function verifySignature(appSecret: string, rawBody: string, header
   return diff === 0;
 }
 
-export interface WebhookMessage { phoneNumberId: string; waMessageId: string; from: string; profileName: string | null; at: Date; type: string; body: string; payload: unknown }
+export interface WebhookMessage { phoneNumberId: string; waMessageId: string; from: string; userId: string | null; username: string | null; profileName: string | null; at: Date; type: string; body: string; payload: unknown }
 export interface WebhookStatus { phoneNumberId: string; waMessageId: string; status: string; at: Date; error: string | null }
+
+export interface WebhookUserIdChange { phoneNumberId: string; previous: string; current: string }
 
 /** Reads Meta's webhook into the messages and delivery statuses it carries. Unknown parts are ignored. */
 export function parseWebhook(payload: unknown): { messages: WebhookMessage[]; statuses: WebhookStatus[] } {
-  const out = { messages: [] as WebhookMessage[], statuses: [] as WebhookStatus[] };
+  const out = { messages: [] as WebhookMessage[], statuses: [] as WebhookStatus[], userIdChanges: [] as WebhookUserIdChange[] };
   const p = payload as { object?: string; entry?: { changes?: { field?: string; value?: Record<string, unknown> }[] }[] };
   if (p?.object !== "whatsapp_business_account") return out;
   for (const entry of p.entry ?? []) for (const change of entry.changes ?? []) {
     if (change.field !== "messages" || !change.value) continue;
     const v = change.value as {
       metadata?: { phone_number_id?: string };
-      contacts?: { wa_id?: string; profile?: { name?: string } }[];
+      contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
       messages?: Record<string, unknown>[];
       statuses?: { id?: string; status?: string; timestamp?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
     };
     const phoneNumberId = v.metadata?.phone_number_id;
     if (!phoneNumberId) continue;
     for (const m of v.messages ?? []) {
-      const from = String(m.from ?? "");
+      // With WhatsApp usernames, "from" (the phone) can be missing; "from_user_id" (the business-scoped ID) is always there.
+      const from = typeof m.from === "string" ? m.from : "";
+      const fromUserId = typeof m.from_user_id === "string" ? m.from_user_id : null;
       const type = String(m.type ?? "unknown");
-      const contact = v.contacts?.find((c) => c.wa_id === from) ?? v.contacts?.[0];
+      if (type === "system") {
+        const sys = m.system as { type?: string; user_id?: string; previous_user_id?: string } | undefined;
+        if (sys?.type === "user_changed_user_id" && sys.user_id && sys.previous_user_id) {
+          out.userIdChanges.push({ phoneNumberId, previous: sys.previous_user_id, current: sys.user_id });
+        }
+        continue;
+      }
+      const contact = v.contacts?.find((c) => (fromUserId && c.user_id === fromUserId) || (from && c.wa_id === from)) ?? v.contacts?.[0];
       out.messages.push({
-        phoneNumberId, waMessageId: String(m.id), from, profileName: contact?.profile?.name ?? null,
+        phoneNumberId, waMessageId: String(m.id), from: from || contact?.wa_id || "", userId: fromUserId ?? contact?.user_id ?? null,
+        username: contact?.profile?.username ?? null, profileName: contact?.profile?.name ?? null,
         at: new Date(Number(m.timestamp ?? Date.now() / 1000) * 1000), type, body: bodyOf(m, type), payload: m,
       });
     }

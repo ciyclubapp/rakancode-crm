@@ -96,7 +96,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
           </p>
         ) : data.leads.map((l) => (
           <a key={l.id} href={`/leads/${l.id}`} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 12px", padding: "12px 16px", borderBottom: "1px solid var(--line)", color: "var(--text)", textDecoration: "none" }}>
-            <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name || phoneLabel(l.phone) || l.email}</span>
+            <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name || phoneLabel(l.phone) || l.email || (l.whatsapp_username ? `@${l.whatsapp_username}` : "WhatsApp user")}</span>
             <span className="muted" style={{ fontSize: 13 }}>{ago(l.last_activity_at)}</span>
             <span className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {l.stage_name} · {l.owner_name ?? "Nobody yet"}{l.source_name ? ` · ${l.source_name}` : ""}

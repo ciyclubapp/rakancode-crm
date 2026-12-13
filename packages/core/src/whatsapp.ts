@@ -4,10 +4,10 @@
 import type { Tx, Database } from "./db";
 import { withPlatform, withBrand, withMaster } from "./db";
 import { audit, type Actor } from "./audit";
-import { intakeLead, addSource, normalisePhone } from "./leads";
+import { intakeLead, addSource, normalisePhone, isWhatsAppUserId } from "./leads";
 import { leadScope } from "./leadQueries";
 import { can, type AccessContext } from "./access";
-import type { WebhookMessage, WebhookStatus } from "./whatsappApi";
+import type { WebhookMessage, WebhookStatus, WebhookUserIdChange } from "./whatsappApi";
 
 export const WINDOW_HOURS = 24;
 
@@ -45,7 +45,8 @@ export async function connectNumber(db: Database, masterId: string, brandId: str
 }
 
 export interface InboundMessage {
-  waMessageId: string; from: string; profileName?: string | null; at: Date;
+  /** from: the phone number (digits), empty when Meta hides it; userId: the business-scoped user ID; username if they set one. */
+  waMessageId: string; from: string; userId?: string | null; username?: string | null; profileName?: string | null; at: Date;
   type: string; body: string; payload: unknown;
 }
 
@@ -58,20 +59,33 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
   if (dup) return { conversationId: dup.conversation_id, leadId: null, duplicate: true };
   const acct = (await tx.query<{ source_id: string | null }>("SELECT source_id FROM channel_accounts WHERE brand_id = $1 AND id = $2", [brandId, channelAccountId]))[0];
   if (!acct) throw new ChannelError("Unknown number");
-  const contact = m.from.replace(/\D/g, "");
-  let conv = (await tx.query<{ id: string; lead_id: string | null }>(
-    "SELECT id, lead_id FROM conversations WHERE channel_account_id = $1 AND contact_phone = $2 FOR UPDATE", [channelAccountId, contact]))[0];
+  const phone = m.from.replace(/\D/g, "") || null;
+  const userId = m.userId && isWhatsAppUserId(m.userId) ? m.userId : null;
+  if (!phone && !userId) throw new ChannelError("A WhatsApp message without a sender");
+  // The same person by their user ID first (stable even if they hide their number), then by phone.
+  let conv = userId ? (await tx.query<{ id: string; lead_id: string | null }>(
+    "SELECT id, lead_id FROM conversations WHERE channel_account_id = $1 AND contact_user_id = $2 FOR UPDATE", [channelAccountId, userId]))[0] : undefined;
+  if (!conv && phone) conv = (await tx.query<{ id: string; lead_id: string | null }>(
+    "SELECT id, lead_id FROM conversations WHERE channel_account_id = $1 AND contact_phone = $2 FOR UPDATE", [channelAccountId, phone]))[0];
   if (!conv) {
     const id = crypto.randomUUID();
-    await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_name) VALUES ($1, $2, $3, $4, $5)",
-      [id, brandId, channelAccountId, contact, m.profileName ?? null]);
+    await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_user_id, contact_username, contact_name) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [id, brandId, channelAccountId, phone, userId, m.username ?? null, m.profileName ?? null]);
     conv = { id, lead_id: null };
+  } else {
+    // Fill in what we learn; never blank out a phone we already know (Meta hides it for username users).
+    await tx.query(`UPDATE conversations SET contact_phone = coalesce(contact_phone, $3), contact_user_id = coalesce(contact_user_id, $4),
+                    contact_username = coalesce($5, contact_username) WHERE brand_id = $1 AND id = $2`,
+      [brandId, conv.id, phone, userId, m.username ?? null]);
   }
   // A lead to work: the open one, or a new or repeat enquiry through the number's source.
   let leadId = conv.lead_id;
   const open = leadId ? (await tx.query<{ outcome: string }>("SELECT outcome FROM leads WHERE brand_id = $1 AND id = $2", [brandId, leadId]))[0]?.outcome === "open" : false;
   if (!open && acct.source_id) {
-    const r = await intakeLead(tx, brandId, { sourceId: acct.source_id, name: m.profileName ?? "", phone: `+${contact}`,
+    const r = await intakeLead(tx, brandId, { sourceId: acct.source_id, name: m.profileName ?? "", phone: phone ? `+${phone}` : null,
+      whatsappUserId: userId, whatsappUsername: m.username ?? null,
+      // Without a phone, the user ID's country code is the best hint of where they are.
+      countryCode: phone ? null : userId?.slice(0, 2) ?? null,
       fields: { enquiry: m.body.slice(0, 1000) } }, { type: "system", id: `whatsapp:${channelAccountId}` });
     leadId = r.leadId;
   }
@@ -84,8 +98,23 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
             last_message_at = greatest(last_message_at, $5), last_inbound_at = greatest(coalesce(last_inbound_at, $5), $5),
             last_preview = $6, unread = unread + 1 WHERE brand_id = $1 AND id = $2`,
     [brandId, conv.id, leadId, m.profileName ?? null, m.at.toISOString(), previewOf(m.type, m.body)]);
-  if (leadId) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [brandId, leadId]);
+  if (leadId) await tx.query(
+    `UPDATE leads SET last_activity_at = now(), whatsapp_user_id = coalesce(whatsapp_user_id, $3), whatsapp_username = coalesce($4, whatsapp_username)
+      WHERE brand_id = $1 AND id = $2`, [brandId, leadId, userId, m.username ?? null]);
   return { conversationId: conv.id, leadId, duplicate: false };
+}
+
+/**
+ * Meta tells us when a person's user ID changes (a system message). Their conversation and lead follow the
+ * new ID so the next message joins the same thread.
+ */
+export async function recordUserIdChange(tx: Tx, brandId: string, channelAccountId: string, previous: string, current: string): Promise<boolean> {
+  if (!isWhatsAppUserId(previous) || !isWhatsAppUserId(current)) return false;
+  const r = await tx.query<{ id: string }>(
+    "UPDATE conversations SET contact_user_id = $4 WHERE brand_id = $1 AND channel_account_id = $2 AND contact_user_id = $3 RETURNING id",
+    [brandId, channelAccountId, previous, current]);
+  await tx.query("UPDATE leads SET whatsapp_user_id = $3 WHERE brand_id = $1 AND whatsapp_user_id = $2", [brandId, previous, current]);
+  return r.length > 0;
 }
 
 function previewOf(type: string, body: string): string {
@@ -114,13 +143,14 @@ export function windowOpen(lastInboundAt: string | Date | null, now = new Date()
 export interface Outgoing { kind: "text"; body: string } 
 export interface OutgoingTemplate { kind: "template"; name: string; language: string; params: string[]; preview: string }
 
-export interface PreparedSend { messageId: string; to: string; phoneNumberId: string; wabaId: string }
+/** Who to send to: their phone number when we know it, else their user ID (Meta's recipient field). */
+export interface PreparedSend { messageId: string; to: string | null; recipient: string | null; phoneNumberId: string; wabaId: string }
 
 /** Who may write in a conversation: they can see its lead and may send messages for it. */
 async function conversationFor(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string) {
   const scope = leadScope(access, allCountries, 3);
-  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string; phone_number_id: string; waba_id: string; country_code: string | null; pipeline_id: string | null; status: string }>(
-    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status
+  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string | null; contact_user_id: string | null; phone_number_id: string; waba_id: string; country_code: string | null; pipeline_id: string | null; status: string }>(
+    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, c.contact_user_id, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id
       WHERE c.brand_id = $1 AND c.id = $2 AND l.id IS NOT NULL AND ${scope.sql}`,
     [access.brandId, conversationId, ...scope.params]))[0];
@@ -148,7 +178,7 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
   await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0 WHERE brand_id = $1 AND id = $2",
     [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
   if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);
-  return { messageId: id, to: c.contact_phone, phoneNumberId: c.phone_number_id, wabaId: c.waba_id };
+  return { messageId: id, to: c.contact_phone, recipient: c.contact_phone ? null : c.contact_user_id, phoneNumberId: c.phone_number_id, wabaId: c.waba_id };
 }
 
 export async function markSent(tx: Tx, brandId: string, messageId: string, waMessageId: string): Promise<void> {
@@ -160,7 +190,7 @@ export async function markFailed(tx: Tx, brandId: string, messageId: string, err
 }
 
 export interface ConversationRow {
-  id: string; channel_account_id: string; contact_phone: string; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null;
+  id: string; channel_account_id: string; contact_phone: string | null; contact_username: string | null; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null;
   owner_name: string | null; last_message_at: string; last_inbound_at: string | null; last_preview: string; unread: number; number_name: string;
 }
 
@@ -172,13 +202,14 @@ export async function listConversations(tx: Tx, access: AccessContext, allCountr
   if (f.unread) where.push("c.unread > 0");
   if (f.search?.trim()) {
     params.push(`%${f.search.trim().toLowerCase()}%`);
-    where.push(`(lower(coalesce(l.name, '')) LIKE $${params.length} OR lower(coalesce(c.contact_name, '')) LIKE $${params.length} OR c.contact_phone LIKE $${params.length})`);
+    where.push(`(lower(coalesce(l.name, '')) LIKE $${params.length} OR lower(coalesce(c.contact_name, '')) LIKE $${params.length} OR coalesce(c.contact_phone, '') LIKE $${params.length}
+               OR lower(coalesce(c.contact_username, '')) LIKE $${params.length})`);
   }
   const scope = leadScope(access, allCountries, params.length + 1);
   params.push(...scope.params);
   where.push(scope.sql);
   return tx.query<ConversationRow>(
-    `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, coalesce(m.full_name, u.name) AS owner_name,
+    `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, coalesce(m.full_name, u.name) AS owner_name,
             c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id
        LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
@@ -194,7 +225,7 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
   const rows = await listConversations(tx, access, allCountries);
   const conv = rows.find((r) => r.id === conversationId)
     ?? (await tx.query<ConversationRow>(
-      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
          FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
         WHERE c.brand_id = $1 AND c.id = $2 AND ${leadScope(access, allCountries, 3).sql}`, [access.brandId, conversationId, ...leadScope(access, allCountries, 3).params]))[0];
   if (!conv) return null;
@@ -212,20 +243,23 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
  */
 export async function startConversation(tx: Tx, access: AccessContext, allCountries: string[], leadId: string, channelAccountId: string): Promise<string> {
   const scope = leadScope(access, allCountries, 3);
-  const lead = (await tx.query<{ phone: string | null; name: string }>(`SELECT l.phone, l.name FROM leads l WHERE l.brand_id = $1 AND l.id = $2 AND ${scope.sql}`,
+  const lead = (await tx.query<{ phone: string | null; whatsapp_user_id: string | null; whatsapp_username: string | null; name: string }>(
+    `SELECT l.phone, l.whatsapp_user_id, l.whatsapp_username, l.name FROM leads l WHERE l.brand_id = $1 AND l.id = $2 AND ${scope.sql}`,
     [access.brandId, leadId, ...scope.params]))[0];
   if (!lead) throw new ChannelError("Lead not found.");
-  if (!lead.phone) throw new ChannelError("This lead has no phone number.");
+  if (!lead.phone && !lead.whatsapp_user_id) throw new ChannelError("This lead has no WhatsApp number.");
   const acct = (await tx.query<{ id: string }>("SELECT id FROM channel_accounts WHERE brand_id = $1 AND id = $2 AND status = 'active'", [access.brandId, channelAccountId]))[0];
   if (!acct) throw new ChannelError("That WhatsApp number isn't available.");
-  const existing = (await tx.query<{ id: string }>("SELECT id FROM conversations WHERE channel_account_id = $1 AND contact_phone = $2", [channelAccountId, lead.phone]))[0];
+  const existing = (await tx.query<{ id: string }>(
+    "SELECT id FROM conversations WHERE channel_account_id = $1 AND (contact_phone = $2 OR contact_user_id = $3) ORDER BY last_message_at DESC LIMIT 1",
+    [channelAccountId, lead.phone, lead.whatsapp_user_id]))[0];
   if (existing) {
     await tx.query("UPDATE conversations SET lead_id = $3 WHERE brand_id = $1 AND id = $2", [access.brandId, existing.id, leadId]);
     return existing.id;
   }
   const id = crypto.randomUUID();
-  await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_name, lead_id) VALUES ($1, $2, $3, $4, $5, $6)",
-    [id, access.brandId, channelAccountId, lead.phone, lead.name || null, leadId]);
+  await tx.query("INSERT INTO conversations (id, brand_id, channel_account_id, contact_phone, contact_user_id, contact_username, contact_name, lead_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    [id, access.brandId, channelAccountId, lead.phone, lead.whatsapp_user_id, lead.whatsapp_username, lead.name || null, leadId]);
   return id;
 }
 
@@ -250,13 +284,18 @@ export async function brandForWaMessage(tx: Tx, waMessageId: string): Promise<st
 }
 
 /** Handles one parsed webhook: every message and status lands in its brand; unknown numbers are skipped. */
-export async function handleWebhook(db: Database, parsed: { messages: WebhookMessage[]; statuses: WebhookStatus[] }): Promise<{ messages: number; statuses: number; skipped: number }> {
+export async function handleWebhook(db: Database, parsed: { messages: WebhookMessage[]; statuses: WebhookStatus[]; userIdChanges?: WebhookUserIdChange[] }): Promise<{ messages: number; statuses: number; skipped: number }> {
   let messages = 0, statuses = 0, skipped = 0;
   for (const m of parsed.messages) {
     const ch = await withBrand(db, {}, (tx) => channelForPhoneNumberId(tx, m.phoneNumberId));
     if (!ch) { skipped++; continue; }
     const r = await withBrand(db, { brandId: ch.brandId }, (tx) => recordInbound(tx, ch.brandId, ch.channelAccountId, m));
     if (!r.duplicate) messages++;
+  }
+  for (const c of parsed.userIdChanges ?? []) {
+    const ch = await withBrand(db, {}, (tx) => channelForPhoneNumberId(tx, c.phoneNumberId));
+    if (!ch) { skipped++; continue; }
+    await withBrand(db, { brandId: ch.brandId }, (tx) => recordUserIdChange(tx, ch.brandId, ch.channelAccountId, c.previous, c.current));
   }
   for (const s of parsed.statuses) {
     const brandId = await withBrand(db, {}, (tx) => brandForWaMessage(tx, s.waMessageId));

@@ -1,6 +1,11 @@
 // The list of conversations (server component). Used alone on /inbox and beside the thread on wide screens.
 import type { ConversationRow } from "@rakancode/core";
 
+/** How a contact is named: their lead, their WhatsApp profile name, their number, else their username. */
+export function contactLabel(r: Pick<ConversationRow, "lead_name" | "contact_name" | "contact_phone" | "contact_username">): string {
+  return r.lead_name || r.contact_name || (r.contact_phone ? `+${r.contact_phone}` : r.contact_username ? `@${r.contact_username}` : "WhatsApp user");
+}
+
 function when(iso: string): string {
   const d = new Date(iso);
   const sameDay = new Date().toDateString() === d.toDateString();
@@ -21,7 +26,7 @@ export function ConversationList({ rows, current, filter }: { rows: Conversation
       <form action="/inbox" style={{ display: "flex", gap: 6 }}>
         {filter.mine ? <input type="hidden" name="mine" value="1" /> : null}
         {filter.unread ? <input type="hidden" name="unread" value="1" /> : null}
-        <input name="q" defaultValue={filter.q} placeholder="Search name or number" aria-label="Search conversations"
+        <input name="q" defaultValue={filter.q} placeholder="Search name, number or @username" aria-label="Search conversations"
           style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" }} />
       </form>
       <div style={{ display: "flex", gap: 6 }}>
@@ -35,7 +40,7 @@ export function ConversationList({ rows, current, filter }: { rows: Conversation
             <a href={`/inbox/${r.id}`} data-conversation={r.id} aria-current={r.id === current ? "page" : undefined}
               style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 8px", padding: "10px 12px", borderRadius: 10, textDecoration: "none", color: "var(--text)",
                 background: r.id === current ? "var(--soft, rgba(127,127,127,.14))" : "transparent", border: "1px solid var(--line)" }}>
-              <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.lead_name || r.contact_name || `+${r.contact_phone}`}</strong>
+              <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contactLabel(r)}</strong>
               <span className="muted" style={{ fontSize: 12 }}>{when(r.last_message_at)}</span>
               <span className="muted" style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.last_preview}</span>
               {r.unread ? <span aria-label={`${r.unread} unread`} style={{ justifySelf: "end", minWidth: 22, height: 22, borderRadius: 11, background: "var(--accent)", color: "#fff", fontSize: 12, display: "grid", placeItems: "center", padding: "0 6px" }}>{r.unread}</span> : <span />}

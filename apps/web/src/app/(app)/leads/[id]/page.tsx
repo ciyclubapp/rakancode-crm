@@ -36,14 +36,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <a href={`/leads?pipeline=${lead.pipeline_key}`} className="muted" style={{ textDecoration: "none" }}>← {lead.pipeline_name}</a>
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <h1 style={{ margin: 0, fontSize: 22 }}>{lead.name || (lead.phone ? `+${lead.phone}` : lead.email)}</h1>
+        <h1 style={{ margin: 0, fontSize: 22 }}>{lead.name || (lead.phone ? `+${lead.phone}` : lead.email || (lead.whatsapp_username ? `@${lead.whatsapp_username}` : "WhatsApp user"))}</h1>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {lead.phone ? <a className="btn" href={`tel:+${lead.phone}`}>Call +{lead.phone}</a> : null}
           {chat ? <a className="btn primary" href={`/inbox/${chat}`}>WhatsApp chat</a>
-            : lead.phone && numbers.length && allowed(c, "messages.send") && !c.readOnly ? (
+            : (lead.phone || lead.whatsapp_user_id) && numbers.length && allowed(c, "messages.send") && !c.readOnly ? (
               <form action={openLeadChatAction.bind(null, lead.id, numbers[0]!.id)}><button className="btn primary" type="submit">Start WhatsApp chat</button></form>
             ) : wa ? <a className="btn" href={wa} target="_blank" rel="noopener">WhatsApp</a> : null}
           {lead.email ? <a className="btn" href={`mailto:${lead.email}`}>{lead.email}</a> : null}
+          {lead.whatsapp_username ? <span className="btn" aria-label="WhatsApp username">@{lead.whatsapp_username}</span> : null}
         </div>
         <div className="muted" style={{ fontSize: 14 }}>
           {lead.country_code} · with {lead.owner_name ?? "nobody yet"}{lead.source_name ? ` · from ${lead.source_name}` : ""} · since {when(lead.created_at)}

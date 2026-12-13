@@ -11,6 +11,11 @@ import { assertWithinLimit } from "./packages";
  * A phone as digits with the country code (60123456789). Accepts +60 12-345 6789, 0060…, 012-345 6789
  * (local, using the country's calling code) and 60123456789. Returns null if it cannot be a phone number.
  */
+/** A WhatsApp business-scoped user ID: country code, a period, then letters and digits (e.g. MY.1349120865530274). */
+export function isWhatsAppUserId(v: string): boolean {
+  return /^[A-Z]{2}(\.[A-Z]{2,5})?\.[A-Za-z0-9]{1,128}$/.test(v);
+}
+
 export function normalisePhone(raw: string | null | undefined, callingCode: string): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
@@ -194,6 +199,8 @@ export interface IncomingLead {
   sourceId: string;
   name?: string | null; phone?: string | null; email?: string | null;
   countryCode?: string | null;                 // if the form asked for it
+  /** WhatsApp business-scoped user ID and username, for people who message without showing their number. */
+  whatsappUserId?: string | null; whatsappUsername?: string | null;
   fields?: Record<string, unknown>;            // keys of the pipeline's fields; anything else goes to fields.extra
 }
 export interface IntakeResult { leadId: string; outcome: "created" | "merged" }
@@ -233,7 +240,9 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
 
   const phone = normalisePhone(input.phone, country.calling_code);
   const email = normaliseEmail(input.email);
-  if (!phone && !email) throw new IntakeRejected("A phone number or an email is needed");
+  const waUser = input.whatsappUserId && isWhatsAppUserId(input.whatsappUserId) ? input.whatsappUserId : null;
+  const waName = input.whatsappUsername?.trim().slice(0, 100) || null;
+  if (!phone && !email && !waUser) throw new IntakeRejected("A phone number or an email is needed");
 
   const defs = await tx.query<{ key: string; aliases: string[]; match_pattern: string | null }>(
     "SELECT key, aliases, match_pattern FROM pipeline_fields WHERE pipeline_id = $1 ORDER BY position", [src.pipeline_id]);
@@ -260,8 +269,8 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   // A repeat enquiry joins the open lead for the same person in the same pipeline.
   const match = (await tx.query<{ id: string; name: string; phone: string | null; email: string | null; fields: Record<string, unknown> }>(
     `SELECT id, name, phone, email, fields FROM leads
-      WHERE brand_id = $1 AND pipeline_id = $2 AND outcome = 'open' AND ((phone = $3) OR (email = $4))
-      ORDER BY created_at LIMIT 1 FOR UPDATE`, [brandId, src.pipeline_id, phone, email]))[0];
+      WHERE brand_id = $1 AND pipeline_id = $2 AND outcome = 'open' AND ((phone = $3) OR (email = $4) OR (whatsapp_user_id = $5))
+      ORDER BY created_at LIMIT 1 FOR UPDATE`, [brandId, src.pipeline_id, phone, email, waUser]))[0];
 
   if (match) {
     // Fill gaps only: what the team already has is never overwritten by a form.
@@ -270,8 +279,9 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
     if (fields.extra || match.fields.extra) merged.extra = { ...(fields.extra as object), ...priorExtra };
     await tx.query(
       `UPDATE leads SET name = CASE WHEN name = '' THEN $3 ELSE name END, phone = coalesce(phone, $4), email = coalesce(email, $5),
+              whatsapp_user_id = coalesce(whatsapp_user_id, $7), whatsapp_username = coalesce($8, whatsapp_username),
               fields = $6::text::jsonb, last_activity_at = now(), updated_at = now() WHERE brand_id = $1 AND id = $2`,
-      [brandId, match.id, name, phone, email, JSON.stringify(merged)]);
+      [brandId, match.id, name, phone, email, JSON.stringify(merged), waUser, waName]);
     await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'repeat_enquiry', $3, $4, $5::text::jsonb)",
       [brandId, match.id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, name, phone, email, fields })]);
     await audit(tx, brandId, actor, { entity: "lead", entityId: match.id, action: "repeat_enquiry", newValue: { source_id: src.id } });
@@ -284,9 +294,9 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   const owner = await chooseOwner(tx, brandId, src.owner_role ?? first.owner_role, country.code, src.unit_id);
   const id = crypto.randomUUID();
   await tx.query(
-    `INSERT INTO leads (id, brand_id, pipeline_id, stage_id, country_code, unit_id, owner_membership_id, source_id, name, phone, email, fields)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb)`,
-    [id, brandId, src.pipeline_id, first.id, country.code, src.unit_id, owner, src.id, name, phone, email, JSON.stringify(fields)]);
+    `INSERT INTO leads (id, brand_id, pipeline_id, stage_id, country_code, unit_id, owner_membership_id, source_id, name, phone, email, fields, whatsapp_user_id, whatsapp_username)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb, $13, $14)`,
+    [id, brandId, src.pipeline_id, first.id, country.code, src.unit_id, owner, src.id, name, phone, email, JSON.stringify(fields), waUser, waName]);
   await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'arrived', $3, $4, $5::text::jsonb)",
     [brandId, id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, owner_membership_id: owner })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: id, action: "create", newValue: { source_id: src.id, country: country.code, owner } });

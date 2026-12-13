@@ -25,8 +25,8 @@ async function send(conversationId: string, out: Parameters<typeof prepareSend>[
   }
   try {
     const waId = out.kind === "text"
-      ? await api.sendText(p.phoneNumberId, p.to, out.body.trim())
-      : await api.sendTemplate(p.phoneNumberId, p.to, out.name, out.language, out.params);
+      ? await api.sendText(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.body.trim())
+      : await api.sendTemplate(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.name, out.language, out.params);
     await withBrand(db, { brandId: c.brand.id }, (tx) => markSent(tx, c.brand.id, p.messageId, waId));
   } catch (e) {
     const msg = e instanceof MetaError ? e.message : "Couldn't reach WhatsApp. Try again.";
