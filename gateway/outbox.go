@@ -76,20 +76,38 @@ func Sign(secret string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
-// Run posts waiting events in batches, oldest first, until ctx ends.
+// Run posts waiting events in batches, oldest first, until ctx ends. It touches the database only when
+// there is something to send (a new event, or a retry after a failure), so an idle Neon database can
+// suspend instead of running all day.
 func (o *Outbox) Run(ctx context.Context) {
-	t := time.NewTicker(3 * time.Second)
-	defer t.Stop()
+	retry := true // check once at start for events left from before a restart
 	for {
-		for o.flush(ctx) {
+		if retry {
+			for o.flush(ctx) {
+			}
+			retry = o.pending(ctx)
+		}
+		var later <-chan time.Time
+		if retry {
+			later = time.After(10 * time.Second)
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
 		case <-o.wake:
+			retry = true
+		case <-later:
 		}
 	}
+}
+
+// pending reports whether events are still waiting (e.g. the CRM was unreachable).
+func (o *Outbox) pending(ctx context.Context) bool {
+	var n int
+	if err := o.db.QueryRowContext(ctx, "SELECT count(*) FROM rc_outbox").Scan(&n); err != nil {
+		return true
+	}
+	return n > 0
 }
 
 // flush sends one batch; true when it sent a full batch and more may be waiting.

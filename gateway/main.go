@@ -79,7 +79,9 @@ func main() {
 		log.Fatal("gateway: database: ", err)
 	}
 	db.SetMaxOpenConns(8)
-	db.SetConnMaxIdleTime(5 * time.Minute)
+	// Close idle connections quickly so Neon can suspend the database between messages.
+	db.SetMaxIdleConns(2)
+	db.SetConnMaxIdleTime(30 * time.Second)
 	if err := migrate(ctx, db); err != nil {
 		log.Fatal("gateway: database setup: ", err)
 	}
