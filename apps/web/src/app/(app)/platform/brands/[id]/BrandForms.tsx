@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, type PlatformResult } from "../../actions";
+import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, branchAction, type PlatformResult } from "../../actions";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -150,6 +150,37 @@ export function WebAddresses({ brandId, hosts, included }: { brandId: string; ho
           <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Adding…" : "Add address"}</button>
         </div>
       </form>
+    </section>
+  );
+}
+
+type BranchLine = { id: string; name: string; type_label: string; status: string; suspended_by: string | null; people: number; open_leads: number };
+
+function BranchButton({ brandId, unitId, what, label }: { brandId: string; unitId: string; what: "suspend" | "resume" | "delete"; label: string }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(branchAction.bind(null, brandId, unitId, what), null);
+  return (
+    <form action={action} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <input name="reason" placeholder={`Reason to ${what}`} aria-label={`Reason to ${what}`} required style={{ ...input, flex: 1, minWidth: 160 }} />
+      <button className="btn" type="submit" disabled={pending}>{label}</button>
+      <Message s={s} />
+    </form>
+  );
+}
+
+export function PlatformBranches({ brandId, branches }: { brandId: string; branches: BranchLine[] }) {
+  return (
+    <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 16 }}>Branches</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>Suspending here counts as HQ: nobody in the branch keeps access, and only HQ (the brand owner) or you can resume it. Delete works only for an empty branch.</p>
+      {branches.filter((b) => b.type_label !== "HQ").length === 0 ? <p className="muted" style={{ margin: 0 }}>No branches besides HQ.</p> : null}
+      {branches.filter((b) => b.type_label !== "HQ").map((b) => (
+        <div key={b.id} style={{ display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+          <div><b>{b.name}</b> <span className="muted" style={{ fontSize: 13 }}>· {b.type_label} · {b.status}{b.status === "suspended" ? ` by ${b.suspended_by === "hq" ? "HQ" : "its owner"}` : ""} · {b.people} people · {b.open_leads} open leads</span></div>
+          {b.status === "suspended" ? <BranchButton brandId={brandId} unitId={b.id} what="resume" label="Resume" />
+            : b.status !== "closed" ? <BranchButton brandId={brandId} unitId={b.id} what="suspend" label="Suspend" /> : null}
+          <BranchButton brandId={brandId} unitId={b.id} what="delete" label="Delete" />
+        </div>
+      ))}
     </section>
   );
 }

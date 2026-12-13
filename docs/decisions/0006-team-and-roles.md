@@ -15,3 +15,9 @@ Date: 13 Dec 2026 · Agreed with Linggam
 - Managing the team has a reach: brand-wide ("Invite and remove people" for the whole brand) or branch-level (a branch-scoped grant of it). A branch-level manager invites, edits and removes only people whose roles are all in their branches, and gives only branch roles in those branches whose permissions they themselves hold there, never team managing.
 - A person can hold the same role in several branches (one grant per branch).
 - Branch owners see prices by default (the per-person tick is on when HQ invites them); HQ can switch it off per person.
+
+## Suspending and deleting branches (13 Dec 2026)
+
+- Who: HQ (brand owner, Super Admin), the Master Admin (Platform console, as HQ, logged privately), and a branch's own Branch owner. Ownership is read from the role itself, so a suspended owner is still recognised.
+- Suspension switches off branch-level access in loadAccess: all of it when HQ suspended the branch; all but the Branch owner's when they suspended it themselves. Only HQ resumes an HQ suspension.
+- Delete is for empty branches only (history and reports stay correct); otherwise suspend or close.

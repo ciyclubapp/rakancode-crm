@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { makeDb, closeDbs } from "./db";
 import {
   withBrand, withPlatform, createBrand, loadAccess, invite, acceptInvitation, setRoles, removeMember, saveBranch, listBranches,
-  listLeads, BranchError, TeamError, LimitReached, type Database, type AccessContext, type Tx,
+  listLeads, BranchError, TeamError, LimitReached, suspendBranch, resumeBranch, deleteBranch, platformBranchAction,
+  type Database, type AccessContext, type Tx,
 } from "../src";
 
 let db: Database;
@@ -23,11 +24,12 @@ async function join(inviterId: string, email: string, roles: Parameters<typeof i
 }
 
 let cheras: string, puchong: string, klang: string;
+let masterId: string;
 
 beforeAll(async () => {
   db = await makeDb();
   brand = await createBrand(db, { owner: { email: "hq@ciy.test", name: "HQ Owner" }, brand: { name: "CIY Test", slug: "ciy-test", headCountry: { code: "MY", name: "Malaysia", callingCode: "60" } } });
-  const masterId = crypto.randomUUID();
+  masterId = crypto.randomUUID();
   await withBrand(db, { userId: masterId }, async (tx) => {
     await tx.query("SELECT set_config('app.platform', 'master', true)");
     await tx.query("INSERT INTO users (id, email, name, platform_role) VALUES ($1, 'm-br@rakancode.test', 'Admin', 'master')", [masterId]);
@@ -105,5 +107,69 @@ describe("branch owners and multi-branch roles", () => {
     });
     const seen = await as(bo.userId, (tx, a) => listLeads(tx, a, ["MY"], {}));
     expect(seen.map((l) => l.name).sort()).toEqual(["Cheras parent", "Klang parent"]);
+  });
+});
+
+describe("suspending and deleting branches", () => {
+  const leadsOf = async (userId: string) => (await as(userId, (tx, a) => listLeads(tx, a, ["MY"], {}))).map((l) => l.name).sort();
+  let bo: string, mgr: string, director: string;
+
+  beforeAll(async () => {
+    bo = (await owner((tx) => tx.query<{ user_id: string }>("SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'sublicensee@ciy.test'")))[0]!.user_id;
+    mgr = (await owner((tx) => tx.query<{ user_id: string }>("SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'manager@ciy.test'")))[0]!.user_id;
+    director = (await join(brand.ownerId, "director@ciy.test", [{ role: "manager", scopeType: "brand" }])).userId;
+  });
+
+  it("only HQ and the branch's own Branch owner may suspend or delete; a Manager may not", async () => {
+    await expect(as(director, (tx, a) => suspendBranch(tx, brand.brandId, klang, a))).rejects.toThrow(/Only HQ or this branch's owner/);
+    await expect(as(mgr, (tx, a) => suspendBranch(tx, brand.brandId, klang, a))).rejects.toThrow(/Only HQ or this branch's owner/);
+    await expect(as(bo, (tx, a) => suspendBranch(tx, brand.brandId, puchong, a))).rejects.toThrow(/Only HQ or this branch's owner/);
+  });
+
+  it("suspended by its Branch owner: staff lose access, the owner keeps it and resumes", async () => {
+    expect(await leadsOf(mgr)).toEqual(["Cheras parent", "Klang parent"]);
+    await as(bo, (tx, a) => suspendBranch(tx, brand.brandId, klang, a));
+    expect(await leadsOf(mgr)).toEqual(["Cheras parent"]);
+    expect(await leadsOf(bo)).toEqual(["Cheras parent", "Klang parent"]);
+    await as(bo, (tx, a) => resumeBranch(tx, brand.brandId, klang, a));
+    expect(await leadsOf(mgr)).toEqual(["Cheras parent", "Klang parent"]);
+  });
+
+  it("suspended by HQ: the Branch owner loses access too, and only HQ resumes", async () => {
+    await owner((tx, a) => suspendBranch(tx, brand.brandId, cheras, a));
+    expect(await leadsOf(bo)).toEqual(["Klang parent"]);
+    await expect(as(bo, (tx, a) => resumeBranch(tx, brand.brandId, cheras, a))).rejects.toThrow(/only HQ can resume/);
+    // Editing a suspended branch doesn't lift the suspension.
+    await owner((tx, a) => saveBranch(tx, brand.brandId, { id: cheras, name: "CIY.Club Cheras", type: "partner", status: "open", countryCode: "MY" }, a));
+    expect(await leadsOf(bo)).toEqual(["Klang parent"]);
+    await owner((tx, a) => resumeBranch(tx, brand.brandId, cheras, a));
+    expect(await leadsOf(bo)).toEqual(["Cheras parent", "Klang parent"]);
+  });
+
+  it("the Master Admin can suspend, resume and delete from the Platform console", async () => {
+    await platformBranchAction(db, masterId, brand.brandId, klang, "suspend", "Sublicence fees overdue");
+    expect(await leadsOf(bo)).toEqual(["Cheras parent"]);
+    await platformBranchAction(db, masterId, brand.brandId, klang, "resume", "Paid");
+    expect(await leadsOf(bo)).toEqual(["Cheras parent", "Klang parent"]);
+    const log = await withBrand(db, { userId: masterId }, async (tx) => {
+      await tx.query("SELECT set_config('app.platform', 'master', true)");
+      return tx.query<{ reason: string }>("SELECT reason FROM platform_access_log WHERE brand_id = $1 ORDER BY at", [brand.brandId]);
+    });
+    expect(log.map((l) => l.reason)).toEqual(expect.arrayContaining(["Sublicence fees overdue", "Paid"]));
+    const empty = await owner((tx, a) => saveBranch(tx, brand.brandId, { name: "Never opened", type: "partner", status: "coming_soon", countryCode: "MY" }, a));
+    await platformBranchAction(db, masterId, brand.brandId, empty, "delete", "Created by mistake");
+    expect((await owner((tx) => listBranches(tx, brand.brandId))).some((b) => b.id === empty)).toBe(false);
+  });
+
+  it("only empty branches are deleted; a Branch owner can delete their own empty branch", async () => {
+    await expect(owner((tx, a) => deleteBranch(tx, brand.brandId, cheras, a))).rejects.toThrow(/can't be deleted. Suspend or close it instead/);
+    const spare = await owner((tx, a) => saveBranch(tx, brand.brandId, { name: "CIY.Club Spare", type: "partner", status: "coming_soon", countryCode: "MY" }, a));
+    const boMembership = (await owner((tx) => tx.query<{ id: string }>("SELECT m.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'sublicensee@ciy.test'")))[0]!.id;
+    await owner((tx, a) => setRoles(tx, brand.brandId, boMembership, [cheras, klang, spare].map((id) => ({ role: "branch_owner", scopeType: "unit" as const, scopeId: id })), null, a));
+    await as(bo, (tx, a) => deleteBranch(tx, brand.brandId, spare, a));
+    const left = await owner((tx) => tx.query("SELECT 1 FROM role_assignments WHERE scope_id = $1 AND ended_at IS NULL", [spare]));
+    expect(left).toHaveLength(0);
+    const hqId = (await owner((tx) => listBranches(tx, brand.brandId)))[0]!.id;
+    await expect(owner((tx, a) => suspendBranch(tx, brand.brandId, hqId, a))).rejects.toThrow(/HQ can't/);
   });
 });

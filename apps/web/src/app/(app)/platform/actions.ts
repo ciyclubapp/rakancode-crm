@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, WebAddressError, type BrandDetail } from "@rakancode/core";
+import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, WebAddressError, platformBranchAction, BranchError, type BrandDetail } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
 
@@ -84,4 +84,18 @@ export async function removeWebAddressAction(brandId: string, host: string, _pre
   await removeWebAddress(database(), c.user.id, brandId, host, reason);
   revalidatePath(`/platform/brands/${brandId}`);
   return { ok: true, message: "Removed." };
+}
+
+export async function branchAction(brandId: string, unitId: string, what: "suspend" | "resume" | "delete", _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason." };
+  try {
+    await platformBranchAction(database(), c.user.id, brandId, unitId, what, reason);
+  } catch (e) {
+    if (e instanceof BranchError) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath(`/platform/brands/${brandId}`);
+  return { ok: true, message: what === "delete" ? "Deleted." : what === "suspend" ? "Suspended." : "Resumed." };
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Suspend and delete branches
+
+- Suspend, resume and delete a branch (migration 0021): only HQ (the brand owner or a Super Admin, in Settings → Branches), the branch's own Branch owner, and the Master Admin (Platform console, with a reason in the private log). Managers and Admins can't, even with "Add and change branches".
+- Suspended by HQ or the Master Admin: nobody keeps branch-level access to its leads, the Branch owner included, and only HQ or the Master Admin resumes it. Suspended by its Branch owner: their staff lose access; the owner keeps it and can resume. Brand-wide people are unaffected. Editing a suspended branch doesn't lift the suspension.
+- Delete only an empty branch (no leads, people, open invitations or lead sources; the deleting Branch owner's own role doesn't count and ends with it); otherwise a clear message says to suspend or close it. HQ can't be suspended or deleted. All audited.
+
 ## Unreleased: Branches and Branch owners
 
 - Settings → Branches: every centre (HQ, HQ-run centre, sublicensee centre, franchise) with its owners, managers, people and open leads; add or change a centre (name, type, status, town, state, postcode, address, contact number), within the package's branch limit; HQ stays HQ and can't be closed; audited (migration 0020).

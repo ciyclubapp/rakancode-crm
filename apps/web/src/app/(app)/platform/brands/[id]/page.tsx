@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { listBrands, listPackages, numbersForConsole, listWebAddresses } from "@rakancode/core";
+import { listBrands, listPackages, numbersForConsole, listWebAddresses, withMaster, BRANCH_TYPES } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
-import { PackageForm, StatusForm, SupportVisit, WhatsAppNumbers, WebAddresses } from "./BrandForms";
+import { PackageForm, StatusForm, SupportVisit, WhatsAppNumbers, WebAddresses, PlatformBranches } from "./BrandForms";
 
 function summary(limits: Record<string, number | string | null>): string {
   const n = (k: string, word: string) => (limits[k] === null || limits[k] === undefined ? `unlimited ${word}` : `${limits[k]} ${word}`);
@@ -18,6 +18,11 @@ export default async function PlatformBrand({ params }: { params: Promise<{ id: 
   if (!b) notFound();
   const wa = await numbersForConsole(db, c.user.id, b.id);
   const hosts = (await listWebAddresses(db, c.user.id, b.id)).map((w) => w.host);
+  const branches = (await withMaster(db, c.user.id, (tx) => tx.query<{ id: string; name: string; type: string; status: string; suspended_by: string | null; people: number; open_leads: number }>(
+    `SELECT u.id, u.name, u.type, u.status, u.suspended_by,
+            (SELECT count(DISTINCT membership_id)::int FROM role_assignments a WHERE a.brand_id = u.brand_id AND a.scope_type = 'unit' AND a.scope_id = u.id::text AND a.ended_at IS NULL) AS people,
+            (SELECT count(*)::int FROM leads l WHERE l.brand_id = u.brand_id AND l.unit_id = u.id AND l.outcome = 'open') AS open_leads
+       FROM units u WHERE u.brand_id = $1 ORDER BY u.type = 'hq' DESC, u.name`, [b.id]))).map((u) => ({ ...u, type_label: BRANCH_TYPES[u.type] ?? u.type }));
   const included = packages.find((p) => p.id === b.package_id)?.features.includes("own_web_address") ?? false;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820 }}>
@@ -28,6 +33,7 @@ export default async function PlatformBrand({ params }: { params: Promise<{ id: 
       </div>
       <PackageForm brandId={b.id} current={b.package_id} packages={packages.map((p) => ({ id: p.id, name: p.name, summary: summary(p.limits) }))} />
       <StatusForm brandId={b.id} current={b.status} />
+      <PlatformBranches brandId={b.id} branches={branches} />
       <WebAddresses brandId={b.id} hosts={hosts} included={included} />
       <WhatsAppNumbers brandId={b.id} numbers={wa.numbers} pipelines={wa.pipelines} />
       <SupportVisit brandId={b.id} brandName={b.name} />

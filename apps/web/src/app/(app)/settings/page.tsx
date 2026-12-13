@@ -1,7 +1,7 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch } from "@rakancode/core";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
 import { Branches } from "./Branches";
@@ -42,6 +42,27 @@ async function saveBranchAction(form: FormData) {
   redirect(error ? "/settings?open=branches&error=" + encodeURIComponent(error) : "/settings?open=branches&saved=branch");
 }
 
+async function branchControlAction(form: FormData) {
+  "use server";
+  const c = await requireWritableContext();
+  const id = String(form.get("id") ?? ""), what = String(form.get("do") ?? "");
+  let error: string | null = null, done = "";
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
+      if (what === "suspend") { await suspendBranch(tx, c.brand.id, id, c.access); done = "suspended"; }
+      else if (what === "resume") { await resumeBranch(tx, c.brand.id, id, c.access); done = "resumed"; }
+      else if (what === "delete") {
+        if (form.get("confirm") !== "on") throw new BranchError("Tick the box to confirm deleting the branch.");
+        await deleteBranch(tx, c.brand.id, id, c.access); done = "deleted";
+      }
+    });
+  } catch (e) {
+    if (e instanceof BranchError) error = e.message; else throw e;
+  }
+  revalidatePath("/", "layout");
+  redirect(error ? "/settings?open=branches&error=" + encodeURIComponent(error) : `/settings?open=branches&saved=branch_${done}`);
+}
+
 async function saveBrandAction(form: FormData) {
   "use server";
   const c = await requireWritableContext();
@@ -77,6 +98,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     branches: await listBranches(tx, c.brand.id),
     countries: await tx.query<{ code: string; name: string }>("SELECT code, name FROM countries WHERE status <> 'closed' ORDER BY name"),
     level: await packageLevel(tx, c.brand.id),
+    // Which branches this person may suspend or delete: all for HQ, their own for a Branch owner.
+    owned: c.access.isOwner || c.access.isSuperAdmin ? null : (await tx.query<{ scope_id: string }>(
+      "SELECT scope_id FROM role_assignments WHERE brand_id = $1 AND membership_id = $2 AND role_id = 'branch_owner' AND scope_type = 'unit' AND ended_at IS NULL",
+      [c.brand.id, c.access.membershipId])).map((r) => r.scope_id),
     limit: ((await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [c.brand.id]))[0]?.limits.branches ?? null) as number | null,
   }));
   const have = new Set(pipelines.map((p) => p.key));
@@ -87,6 +112,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {error ? <p className="error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
       {saved === "brand" ? <p role="status" style={{ margin: 0 }}>Brand saved.</p> : null}
       {saved === "branch" ? <p role="status" style={{ margin: 0 }}>Branch saved.</p> : null}
+      {saved?.startsWith("branch_") ? <p role="status" style={{ margin: 0 }}>Branch {saved.slice(7)}.</p> : null}
       {/* Sections stay closed until picked; opening one closes the others. After saving, it stays open. */}
       <details className="set" name="settings" open={open === "brand"}>
         <summary><span className="set-title">Brand</span><span className="set-sub">Name, logo, colours, browser icon and sign-in page</span></summary>
@@ -114,7 +140,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <summary><span className="set-title">Branches</span><span className="set-sub">{branchData.branches.length} · {branchData.branches.slice(0, 4).map((b) => b.name).join(", ")}{branchData.branches.length > 4 ? "…" : ""}</span></summary>
         <div className="set-body">
           <Branches branches={branchData.branches} countries={branchData.countries} canEdit={allowed(c, "branches.manage") && !c.readOnly}
-            action={saveBranchAction} limit={branchData.limit} level={branchData.level} />
+            action={saveBranchAction} limit={branchData.limit} level={branchData.level} control={branchControlAction}
+            controls={Object.fromEntries(branchData.branches.filter((b) => b.type !== "hq" && !c.readOnly && (branchData.owned === null || branchData.owned.includes(b.id)))
+              .map((b) => [b.id, branchData.owned === null ? "hq" as const : "branch" as const]))} />
         </div>
       </details>
     </div>

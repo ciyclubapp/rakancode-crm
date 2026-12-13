@@ -4,7 +4,7 @@ import type { Tx } from "./db";
 
 export type Scope = { type: "brand" } | { type: "country"; id: string } | { type: "unit"; id: string } | { type: "pipeline"; id: string };
 
-export interface Grant { permissions: string[]; scope: Scope; unitCountry?: string | null }
+export interface Grant { roleId?: string; permissions: string[]; scope: Scope; unitCountry?: string | null }
 export interface AccessContext {
   brandId: string; userId: string; membershipId: string;
   isOwner: boolean; isSuperAdmin: boolean; staffId: string | null; homeCountry: string | null;
@@ -18,16 +18,18 @@ export async function loadAccess(tx: Tx, brandId: string, userId: string, today:
     "SELECT id, is_owner, super_admin_id, staff_id, home_country, can_see_prices FROM memberships WHERE brand_id = $1 AND user_id = $2 AND active AND (ends_on IS NULL OR ends_on >= $3::date)", [brandId, userId, today]);
   const mem = m[0];
   if (!mem) return null;
-  const rows = await tx.query<{ permissions: string[]; scope_type: string; scope_id: string | null; unit_country: string | null }>(
-    `SELECT r.permissions, a.scope_type, a.scope_id, u.country_code AS unit_country
+  // A suspended branch gives no access, except to its own Branch owner when they suspended it themselves.
+  const rows = await tx.query<{ role_id: string; permissions: string[]; scope_type: string; scope_id: string | null; unit_country: string | null }>(
+    `SELECT r.id AS role_id, r.permissions, a.scope_type, a.scope_id, u.country_code AS unit_country
        FROM role_assignments a JOIN roles r ON r.id = a.role_id
        LEFT JOIN units u ON a.scope_type = 'unit' AND u.id::text = a.scope_id
-      WHERE a.membership_id = $1 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= $2::date)`, [mem.id, today]);
+      WHERE a.membership_id = $1 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= $2::date)
+        AND NOT coalesce(u.status = 'suspended' AND (u.suspended_by = 'hq' OR r.id <> 'branch_owner'), false)`, [mem.id, today]);
   return {
     brandId, userId, membershipId: mem.id, isOwner: mem.is_owner, isSuperAdmin: mem.super_admin_id !== null,
     staffId: mem.staff_id, homeCountry: mem.home_country, canSeePrices: mem.can_see_prices,
     grants: rows.map((r) => ({
-      permissions: r.permissions, unitCountry: r.unit_country,
+      roleId: r.role_id, permissions: r.permissions, unitCountry: r.unit_country,
       scope: r.scope_type === "brand" ? { type: "brand" } : ({ type: r.scope_type, id: r.scope_id ?? "" } as Scope),
     })),
   };
