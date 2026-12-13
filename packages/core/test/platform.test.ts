@@ -76,3 +76,17 @@ describe("Master Admin console", () => {
       .rejects.toThrow(/platform owner/);
   });
 });
+
+describe("email request limits", () => {
+  it("allows 3 resets an hour per email and 10 per network address", async () => {
+    const { allowEmailRequest } = await import("../src");
+    const ask = (email: string, ip: string) => withBrand(db, {}, (tx) => allowEmailRequest(tx, "password_reset", email, ip));
+    expect([await ask("a@x.test", "1.1.1.1"), await ask("A@x.test", "1.1.1.2"), await ask("a@x.test", "1.1.1.3"), await ask("a@x.test", "1.1.1.4")])
+      .toEqual([true, true, true, false]);
+    const fromOneIp = [];
+    for (let i = 0; i < 11; i++) fromOneIp.push(await ask(`p${i}@x.test`, "9.9.9.9"));
+    expect(fromOneIp.filter(Boolean)).toHaveLength(10);
+    const stored = await withBrand(db, {}, (tx) => tx.query<{ email_hash: string }>("SELECT email_hash FROM email_requests LIMIT 1"));
+    expect(stored[0]!.email_hash).not.toContain("@");
+  });
+});

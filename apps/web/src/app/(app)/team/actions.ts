@@ -10,8 +10,22 @@ import {
 } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireWritableContext as requireContext, ReadOnlyBrand, type AppContext } from "@/lib/context";
+import { sendMail } from "@/lib/mail";
+import { invitationEmail } from "@/lib/emails";
 
-export interface InviteResult { ok: boolean; message?: string; url?: string; whatsapp?: string; name?: string }
+export interface InviteResult { ok: boolean; message?: string; url?: string; whatsapp?: string; name?: string; emailedTo?: string; emailFailed?: boolean }
+
+/** Emails the invitation; a failure doesn't stop the invite (the link and WhatsApp still work). */
+async function emailInvite(c: AppContext, to: string, name: string, url: string): Promise<Pick<InviteResult, "emailedTo" | "emailFailed">> {
+  try {
+    const e = invitationEmail(name, c.brand.name, c.displayName, url);
+    await sendMail({ to, toName: name, subject: e.subject, html: e.html, text: e.text, category: "invitation" });
+    return { emailedTo: to };
+  } catch (err) {
+    console.error("invitation email failed", err instanceof Error ? err.message : String(err));
+    return { emailFailed: true };
+  }
+}
 
 async function scoped<T>(fn: (tx: Tx, c: AppContext) => Promise<T>): Promise<T> {
   const c = await requireContext();
@@ -59,9 +73,10 @@ export async function inviteAction(_prev: InviteResult | null, form: FormData): 
         endsOn: String(form.get("ends_on") ?? "") || null, staffId: String(form.get("staff_id") ?? "") || null,
       }, c.access);
       const url = `${await base()}/join/${token}`;
-      const mobile = (await tx.query<{ mobile: string }>("SELECT mobile FROM invitations WHERE id = $1", [invitationId]))[0]?.mobile ?? "";
+      const inv = (await tx.query<{ mobile: string; email: string }>("SELECT mobile, email FROM invitations WHERE id = $1", [invitationId]))[0]!;
       revalidatePath("/team");
-      return { ok: true, url, name: fullName, whatsapp: `https://wa.me/${mobile}?text=${encodeURIComponent(inviteText(c.brand.name, fullName, url))}` };
+      return { ok: true, url, name: fullName, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, fullName, url))}`,
+        ...(await emailInvite(c, inv.email, fullName, url)) };
     });
   } catch (e) {
     return { ok: false, message: messageOf(e) };
@@ -72,10 +87,11 @@ export async function newLinkAction(invitationId: string): Promise<InviteResult>
   try {
     return await scoped(async (tx, c) => {
       const token = await newInvitationLink(tx, c.brand.id, invitationId, c.access);
-      const inv = (await tx.query<{ full_name: string; mobile: string }>("SELECT full_name, mobile FROM invitations WHERE id = $1", [invitationId]))[0]!;
+      const inv = (await tx.query<{ full_name: string; mobile: string; email: string }>("SELECT full_name, mobile, email FROM invitations WHERE id = $1", [invitationId]))[0]!;
       const url = `${await base()}/join/${token}`;
       revalidatePath("/team");
-      return { ok: true, url, name: inv.full_name, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, inv.full_name, url))}` };
+      return { ok: true, url, name: inv.full_name, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, inv.full_name, url))}`,
+        ...(await emailInvite(c, inv.email, inv.full_name, url)) };
     });
   } catch (e) {
     return { ok: false, message: messageOf(e) };

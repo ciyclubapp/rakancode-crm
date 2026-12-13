@@ -16,6 +16,8 @@
       "name": "rakancode-crm-staging",
       "vars": {
         "ENVIRONMENT": "staging",
+        "MAIL_FROM": "no-reply@rakancode.com",
+        "MAIL_FROM_NAME": "Rakancode",
         "APP_URL": "https://crm-staging.rakancode.com",
         "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev"
       },

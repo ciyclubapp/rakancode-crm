@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased: Master Admin console
+## Unreleased: Email and password reset
+
+- Email through SendGrid's web API (`SENDGRID_API_KEY` secret, Mail Send only; from no-reply@rakancode.com). Locally, emails go to the server log.
+- Forgot password on the sign-in page: same answer whether or not the email has an account; the link works once for 1 hour; other devices are signed out after a reset; at most 3 emails an hour per address and 10 per network address (migration 0011, hashes only).
+- Invitations are also emailed; if the email fails, the link and WhatsApp button still work and the inviter is told.
+
+## Master Admin console
 
 - /platform, for the Master Admin only (everyone else gets "not found"; a Platform link appears only for them): all brands with owner, package, status, people and leads; a brand page to change package or status (reason required, logged privately, and shown in the brand's own history as "platform"); read-only support visits with a reason; the private visit log; the packages and their limits.
 - Status is enforced: Closed hides the brand from its people and stops its form links; Read-only lets people look but refuses every change with a clear message, while new leads keep arriving.

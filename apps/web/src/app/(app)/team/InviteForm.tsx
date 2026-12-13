@@ -8,7 +8,8 @@ export function LinkOnce({ r }: { r: InviteResult }) {
   if (!r.url) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 8, background: "var(--hero)" }}>
-      <b>Send {r.name?.split(" ")[0] ?? "them"} this link. It's shown only now and works for 14 days.</b>
+      <b>{r.emailedTo ? `Invitation emailed to ${r.emailedTo}.` : `Send ${r.name?.split(" ")[0] ?? "them"} this link.`} The link is shown only now and works for 14 days.</b>
+      {r.emailFailed ? <span className="error">The email couldn't be sent. Send the link by WhatsApp or copy it instead.</span> : null}
       <code style={{ overflowWrap: "anywhere", fontSize: 13 }}>{r.url}</code>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {r.whatsapp ? <a className="btn primary" href={r.whatsapp} target="_blank" rel="noopener">Send by WhatsApp</a> : null}

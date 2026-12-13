@@ -6,6 +6,8 @@ import { nextCookies } from "better-auth/next-js";
 import { authUser, authSession, authAccount, authVerification } from "@rakancode/db/schema";
 import { drizzleDb } from "./db";
 import { appEnv } from "./env";
+import { sendMail } from "./mail";
+import { resetPasswordEmail } from "./emails";
 
 export function auth() {
   const env = appEnv();
@@ -18,7 +20,16 @@ export function auth() {
       provider: "pg",
       schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
     }),
-    emailAndPassword: { enabled: true, minPasswordLength: 10 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      resetPasswordTokenExpiresIn: 60 * 60,          // 1 hour; one use
+      revokeSessionsOnPasswordReset: true,             // other signed-in devices are signed out
+      sendResetPassword: async ({ user, url }) => {
+        const e = resetPasswordEmail(user.name, url);
+        await sendMail({ to: user.email, toName: user.name, subject: e.subject, html: e.html, text: e.text, category: "password_reset" });
+      },
+    },
     socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
       : {},

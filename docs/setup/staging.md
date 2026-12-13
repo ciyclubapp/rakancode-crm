@@ -31,3 +31,10 @@ Master Admin is never granted from inside the app. It is set once per branch by 
 | staging | admin@rakancode.com | 12 Dec 2026, at Linggam's request |
 
 The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separate, ordinary account.
+
+## Email (SendGrid)
+
+- Sender: no-reply@rakancode.com ("Rakancode"), set in `wrangler.jsonc` vars.
+- SendGrid: rakancode.com authenticated (Settings → Sender Authentication → Domain Authentication; its DNS records are in Cloudflare).
+- Worker secret `SENDGRID_API_KEY` on rakancode-crm-staging: an API key with **Mail Send** permission only, entered by a person in Cloudflare → Workers → rakancode-crm-staging → Settings → Variables and secrets.
+- Without the key, staging can't send email (resets quietly don't send; invitations say the email failed and offer the link and WhatsApp). Locally, emails are printed to the server log instead.
