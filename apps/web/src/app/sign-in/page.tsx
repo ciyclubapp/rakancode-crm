@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { AuthFrame } from "@/components/AuthFrame";
-import { hostBrand } from "@/lib/hostBrand";
+import { hostBrand, onPartnerAddress } from "@/lib/hostBrand";
 import { DEFAULT_SIGN_IN_HEADING } from "@rakancode/core/accent";
 
 async function signIn(form: FormData) {
@@ -20,7 +20,7 @@ async function signIn(form: FormData) {
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
   const { error, reset } = await searchParams;
   // On a partner's own address people join by invitation only; there is no free sign-up there.
-  const onPartner = !!(await hostBrand());
+  const onPartner = await onPartnerAddress();
   return (
     <AuthFrame>
       <form action={signIn} className="card" style={{ width: "100%", maxWidth: 400, display: "flex", flexDirection: "column", gap: 14 }}>

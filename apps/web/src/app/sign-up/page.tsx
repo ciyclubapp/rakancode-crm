@@ -6,7 +6,7 @@ import { database } from "@/lib/db";
 import { COUNTRIES } from "@/lib/countries";
 import { PhoneInput } from "@/components/PhoneInput";
 import { AuthFrame } from "@/components/AuthFrame";
-import { hostBrand } from "@/lib/hostBrand";
+import { hostBrand, onPartnerAddress } from "@/lib/hostBrand";
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "brand";
@@ -15,7 +15,7 @@ function slugify(s: string) {
 async function signUp(form: FormData) {
   "use server";
   // A partner's own address is invitation-only: no new Rakancode workspaces from there.
-  if (await hostBrand()) redirect("/sign-up");
+  if (await onPartnerAddress()) redirect("/sign-up");
   const session = await auth().api.getSession({ headers: await headers() });
   const name = session?.user.name ?? String(form.get("name") ?? "").trim();
   const email = session?.user.email ?? String(form.get("email") ?? "").trim();
@@ -57,7 +57,7 @@ export const dynamic = "force-dynamic";
 export default async function SignUp({ searchParams }: { searchParams: Promise<{ error?: string; step?: string }> }) {
   const { error } = await searchParams;
   const session = await auth().api.getSession({ headers: await headers() });
-  const partner = await hostBrand();
+  const partner = (await onPartnerAddress()) ? await hostBrand() : null;
   if (partner) {
     return (
       <AuthFrame>
