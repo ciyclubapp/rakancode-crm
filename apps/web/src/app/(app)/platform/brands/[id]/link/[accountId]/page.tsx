@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { linkedNumberForConsole, withMaster } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireMaster } from "@/lib/master";
-import { LinkPanel } from "./LinkPanel";
+import { LinkPanel } from "@/components/LinkPanel";
+import { startLinkAction, linkStatusAction, unlinkAction } from "../../../../actions";
 
 export default async function LinkNumber({ params }: { params: Promise<{ id: string; accountId: string }> }) {
   const { id, accountId } = await params;
@@ -21,7 +22,8 @@ export default async function LinkNumber({ params }: { params: Promise<{ id: str
         <h1 style={{ margin: 0, fontSize: 22 }}>Link +{row.phone}</h1>
         <p className="muted" style={{ margin: "4px 0 0" }}>{row.display_name} · {brand?.name} · linked by QR (unofficial method)</p>
       </div>
-      <LinkPanel brandId={id} accountId={accountId} phone={row.phone} initialState={row.link_state ?? "unlinked"} initialDetail={row.link_detail} />
+      <LinkPanel phone={row.phone} initialState={row.link_state ?? "unlinked"} initialDetail={row.link_detail} needReason
+        startAction={startLinkAction.bind(null, id, accountId)} statusAction={linkStatusAction.bind(null, id, accountId)} unlinkAction={unlinkAction.bind(null, id, accountId)} />
     </div>
   );
 }

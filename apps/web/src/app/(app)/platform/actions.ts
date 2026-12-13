@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import QRCode from "qrcode";
+import { statusFrom, type LinkStatus } from "@/lib/linkStatus";
 import { addLinkedNumber, linkedNumberAction, linkedNumberForConsole, GatewayError, type LinkMethod } from "@rakancode/core";
 import { gatewayApi } from "@/lib/gateway";
 import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, WebAddressError, platformBranchAction, BranchError, type BrandDetail } from "@rakancode/core";
@@ -123,15 +123,7 @@ export async function addLinkedNumberAction(brandId: string, _prev: PlatformResu
   redirect(`/platform/brands/${brandId}/link/${id}`);
 }
 
-export interface LinkStatus { ok: boolean; message?: string; state?: string; detail?: string; qrSvg?: string; pairCode?: string; jid?: string }
 
-async function statusFrom(view: { state: string; qr?: string; pair_code?: string; detail?: string; jid?: string } | null): Promise<LinkStatus> {
-  if (!view) return { ok: true, state: "unlinked" };
-  return {
-    ok: true, state: view.state, detail: view.detail, jid: view.jid, pairCode: view.pair_code,
-    qrSvg: view.qr ? await QRCode.toString(view.qr, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : undefined,
-  };
-}
 
 /** Start linking: the gateway gets ready and returns a QR (or an 8-character code) for that phone. Logged. */
 export async function startLinkAction(brandId: string, accountId: string, _prev: LinkStatus | null, form: FormData): Promise<LinkStatus> {

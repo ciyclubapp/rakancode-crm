@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions } from "@rakancode/core";
 import { MikaInstructions } from "./MikaInstructions";
+import { WhatsAppNumbers } from "./WhatsAppNumbers";
+import { listNumbers } from "@rakancode/core";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
 import { Branches } from "./Branches";
@@ -105,6 +107,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       [c.brand.id, c.access.membershipId])).map((r) => r.scope_id),
     limit: ((await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [c.brand.id]))[0]?.limits.branches ?? null) as number | null,
   }));
+  const numbers = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => listNumbers(tx, c.brand.id));
   const mikaOn = c.packageFeatures.includes("ai_replies");
   const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getMikaInstructions(tx, c.brand.id)) : null;
   const have = new Set(pipelines.map((p) => p.key));
@@ -146,6 +149,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             action={saveBranchAction} limit={branchData.limit} level={branchData.level} control={branchControlAction}
             controls={Object.fromEntries(branchData.branches.filter((b) => b.type !== "hq" && !c.readOnly && (branchData.owned === null || branchData.owned.includes(b.id)))
               .map((b) => [b.id, branchData.owned === null ? "hq" as const : "branch" as const]))} />
+        </div>
+      </details>
+      <details className="set" name="settings" open={open === "whatsapp"}>
+        <summary><span className="set-title">WhatsApp numbers</span><span className="set-sub">{numbers.length ? `${numbers.length} number${numbers.length === 1 ? "" : "s"}` : "Connect your WhatsApp numbers"}</span></summary>
+        <div className="set-body">
+          <WhatsAppNumbers numbers={numbers} pipelines={pipelines.map((p) => ({ key: p.key, name: p.name }))}
+            canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} />
         </div>
       </details>
       {mika ? (

@@ -34,6 +34,7 @@ export const PERMISSIONS: { key: string; label: string; group: string; sensitive
   { key: "branches.manage", label: "Add and change branches", group: "Settings", sensitive: true },
   { key: "settings.manage", label: "Brand settings", group: "Settings", sensitive: true },
   { key: "mika.manage", label: "Edit Mika's instructions", group: "Settings", sensitive: true },
+  { key: "whatsapp.manage", label: "Manage WhatsApp numbers", group: "Settings", sensitive: true },
 ];
 const KNOWN = new Set(PERMISSIONS.map((p) => p.key));
 const SENSITIVE = new Set(PERMISSIONS.filter((p) => p.sensitive).map((p) => p.key));

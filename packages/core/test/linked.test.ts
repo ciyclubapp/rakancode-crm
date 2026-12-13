@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { makeDb, closeDbs } from "./db";
 import {
   withBrand, createBrand, loadAccess, connectNumber, changePackage, prepareSend, markSent, listConversations, openConversation,
-  addLinkedNumber, handleGatewayEvents, linkedAlertsDue, linkAlertRecipients, verifyGatewaySignature, gatewayClient, linkedNumberAction,
+  addLinkedNumber, brandAddLinkedNumber, brandLinkedNumber, invite, acceptInvitation, handleGatewayEvents, linkedAlertsDue, linkAlertRecipients, verifyGatewaySignature, gatewayClient, linkedNumberAction,
   ChannelError, type Database,
 } from "../src";
 
@@ -55,7 +55,7 @@ describe("adding a number to link by QR", () => {
   });
 
   it("brand staff can't change the number itself, only the gateway's state reports land", async () => {
-    await expect(withBrand(db, owner(), (tx) => tx.query("UPDATE channel_accounts SET phone = '60100000000' WHERE id = $1", [linked]))).rejects.toThrow(/platform owner/);
+    await expect(withBrand(db, owner(), (tx) => tx.query("UPDATE channel_accounts SET phone = '60100000000' WHERE id = $1", [linked]))).rejects.toThrow(/allowed to manage WhatsApp numbers/);
   });
 });
 
@@ -125,6 +125,31 @@ describe("reports from the gateway", () => {
       return tx.query<{ reason: string }>("SELECT reason FROM platform_access_log WHERE brand_id = $1 ORDER BY at DESC LIMIT 1", [brand.brandId]);
     });
     expect(log[0]!.reason).toBe("Scan for licensing");
+  });
+});
+
+describe("the brand manages its own numbers (Settings)", () => {
+  it("the owner adds a number to link; someone without the permission can't; the database refuses without the check", async () => {
+    const a = await access();
+    const id = await withBrand(db, owner(), (tx) => brandAddLinkedNumber(tx, a, { displayName: "Parents", phone: "+60 10-302 9630" }));
+    const row = await withBrand(db, owner(), (tx) => brandLinkedNumber(tx, a, id, "link"));
+    expect(row).toMatchObject({ phone: "60103029630", link_state: "unlinked" });
+    const log = await withBrand(db, owner(), (tx) => tx.query<{ action: string }>("SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY at", [id]));
+    expect(log.map((l) => l.action)).toEqual(["add_linked", "link"]);
+    // The never-link number and a number another brand holds are refused here too.
+    await expect(withBrand(db, owner(), (tx) => brandAddLinkedNumber(tx, a, { displayName: "V", phone: "+60 11-5665 2055" }))).rejects.toThrow(/never be linked/);
+    await expect(withBrand(db, owner(), (tx) => brandAddLinkedNumber(tx, a, { displayName: "X", phone: "+60 10-302 9630" }))).rejects.toThrow(/already added/);
+    // Without the app's check, the database itself refuses.
+    await expect(withBrand(db, owner(), (tx) => tx.query("INSERT INTO channel_accounts (brand_id, kind, display_name, phone) VALUES ($1, 'whatsapp_linked', 'x', '60100000001')", [brand.brandId])))
+      .rejects.toThrow(/allowed to manage WhatsApp numbers/);
+    // Sales staff don't have "Manage WhatsApp numbers".
+    const { token } = await withBrand(db, owner(), (tx) => invite(tx, brand.brandId, { fullName: "Sam Sales", email: "sam@linked.test", mobile: "0123000009", mobileCallingCode: "60", roles: [{ role: "sales", scopeType: "brand" }] }, a));
+    const sam = crypto.randomUUID();
+    await withBrand(db, { userId: sam }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'sam@linked.test', 'Sam')", [sam]));
+    await withBrand(db, { brandId: brand.brandId, userId: sam }, (tx) => acceptInvitation(tx, token, { id: sam, email: "sam@linked.test" }, { fullName: "Sam Sales", mobile: "0123000009", mobileCallingCode: "60" }));
+    const sa = await withBrand(db, { brandId: brand.brandId, userId: sam }, async (tx) => (await loadAccess(tx, brand.brandId, sam, TODAY))!);
+    await expect(withBrand(db, { brandId: brand.brandId, userId: sam }, (tx) => brandAddLinkedNumber(tx, sa, { displayName: "S", phone: "+60 10-000 0002" }))).rejects.toThrow(/can't manage/);
+    await expect(withBrand(db, { brandId: brand.brandId, userId: sam }, (tx) => brandLinkedNumber(tx, sa, id, "link"))).rejects.toThrow(/can't manage/);
   });
 });
 

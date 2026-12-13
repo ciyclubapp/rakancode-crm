@@ -8,6 +8,8 @@ import { audit, type Actor } from "./audit";
 import { addSource, normalisePhone } from "./leads";
 import { recordInbound, recordStatus, brandForWaMessage, ChannelError } from "./whatsapp";
 import { brandPackage, hasFeature } from "./packages";
+import type { AccessContext } from "./access";
+import { can } from "./access";
 
 // ---------------------------------------------------------------- the gateway's API, as the CRM sees it
 export type LinkMethod = "qr" | "code";
@@ -57,42 +59,71 @@ export async function verifyGatewaySignature(secret: string, rawBody: string, he
 // ---------------------------------------------------------------- adding a number (Master Admin)
 export interface NewLinkedNumber { displayName: string; phone: string; pipelineKey?: string | null }
 
-/** Master Admin adds a number that will be linked by QR. Nothing is linked yet: the phone still has to scan. */
-export async function addLinkedNumber(db: Database, masterId: string, brandId: string, n: NewLinkedNumber, reason: string): Promise<string> {
+/** Adds a number to link by QR inside a transaction that may write numbers (Master Admin or number admin). */
+async function insertLinkedNumber(tx: Tx, brandId: string, n: NewLinkedNumber, actor: Actor): Promise<string> {
   const phone = normalisePhone(n.phone, "60");
   if (!phone) throw new ChannelError("Enter the number with its country code, e.g. +60 10-810 6870.");
-  return withPlatform(db, { masterId, brandId, mode: "write", reason, detail: { action: "add_linked_whatsapp", phone } }, async (tx) => {
-    if (!hasFeature(await brandPackage(tx, brandId), "linked_numbers")) throw new ChannelError("Linking numbers by QR comes with the Business package and above.");
-    if ((await tx.query("SELECT 1 FROM never_link_numbers WHERE phone = $1", [phone])).length) {
-      throw new ChannelError("This number must never be linked by QR (it is on the never-link list, e.g. a Meta Verified number).");
-    }
-    if ((await tx.query("SELECT 1 FROM channel_accounts WHERE phone = $1 AND kind = 'whatsapp_cloud' AND status <> 'disconnected'", [phone])).length) {
-      throw new ChannelError("This number is connected through the official Cloud API, so it can't also be linked by QR.");
-    }
-    if ((await tx.query("SELECT 1 FROM channel_accounts WHERE phone = $1 AND kind = 'whatsapp_linked' AND status <> 'disconnected'", [phone])).length) {
-      throw new ChannelError("This number is already added for linking.");
-    }
-    const limits = (await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [brandId]))[0]!.limits;
-    const used = (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_accounts WHERE brand_id = $1 AND status <> 'disconnected'", [brandId]))[0]!.n;
-    let max: number | null = typeof limits.chat_accounts === "number" ? limits.chat_accounts : null;
-    if (limits.chat_accounts === "per_branch") max = 1 + (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM units WHERE brand_id = $1 AND status <> 'closed' AND type <> 'hq'", [brandId]))[0]!.n;
-    if (max !== null && used >= max) throw new ChannelError(`This brand's package allows ${max} chat number${max === 1 ? "" : "s"}.`);
-    const pipeline = n.pipelineKey
-      ? (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND key = $2 AND active", [brandId, n.pipelineKey]))[0]
-      : (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND active ORDER BY position LIMIT 1", [brandId]))[0];
-    if (!pipeline) throw new ChannelError("The brand needs a pipeline first.");
-    const actor: Actor = { type: "platform", id: masterId };
-    const key = `whatsapp-${phone}`;
-    const existing = (await tx.query<{ id: string }>("SELECT id FROM lead_sources WHERE brand_id = $1 AND key = $2", [brandId, key]))[0];
-    const sourceId = existing?.id ?? await addSource(tx, brandId, { key, name: `WhatsApp ${n.displayName.trim()}`, kind: "chat", pipelineKey: pipeline.key }, actor);
-    const id = crypto.randomUUID();
-    await tx.query(
-      `INSERT INTO channel_accounts (id, brand_id, kind, display_name, phone, source_id, connected_by, link_state, link_state_at)
-       VALUES ($1, $2, 'whatsapp_linked', $3, $4, $5, $6, 'unlinked', now())`,
-      [id, brandId, n.displayName.trim(), phone, sourceId, masterId]);
-    await audit(tx, brandId, actor, { entity: "channel_account", entityId: id, action: "add_linked", newValue: { phone, pipeline: pipeline.key } });
-    return id;
-  });
+  if (!hasFeature(await brandPackage(tx, brandId), "linked_numbers")) throw new ChannelError("Linking numbers by QR comes with the Business package and above.");
+  if ((await tx.query<{ ok: boolean }>("SELECT EXISTS (SELECT 1 FROM never_link_numbers_check($1)) AS ok", [phone]))[0]?.ok) {
+    throw new ChannelError("This number must never be linked by QR (it is on the never-link list, e.g. a Meta Verified number).");
+  }
+  // Across brands: a number live on the official API, or already linked, can't be linked again.
+  const clash = (await tx.query<{ kind: string }>("SELECT * FROM phone_in_use($1)", [phone]))[0];
+  if (clash?.kind === "whatsapp_cloud") throw new ChannelError("This number is connected through the official Cloud API, so it can't also be linked by QR.");
+  if (clash) throw new ChannelError("This number is already added for linking.");
+  const limits = (await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [brandId]))[0]!.limits;
+  const used = (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_accounts WHERE brand_id = $1 AND status <> 'disconnected'", [brandId]))[0]!.n;
+  let max: number | null = typeof limits.chat_accounts === "number" ? limits.chat_accounts : null;
+  if (limits.chat_accounts === "per_branch") max = 1 + (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM units WHERE brand_id = $1 AND status <> 'closed' AND type <> 'hq'", [brandId]))[0]!.n;
+  if (max !== null && used >= max) throw new ChannelError(`This brand's package allows ${max} chat number${max === 1 ? "" : "s"}.`);
+  const pipeline = n.pipelineKey
+    ? (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND key = $2 AND active", [brandId, n.pipelineKey]))[0]
+    : (await tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND active ORDER BY position LIMIT 1", [brandId]))[0];
+  if (!pipeline) throw new ChannelError("The brand needs a pipeline first.");
+  const key = `whatsapp-${phone}`;
+  const existing = (await tx.query<{ id: string }>("SELECT id FROM lead_sources WHERE brand_id = $1 AND key = $2", [brandId, key]))[0];
+  const sourceId = existing?.id ?? await addSource(tx, brandId, { key, name: `WhatsApp ${n.displayName.trim()}`, kind: "chat", pipelineKey: pipeline.key }, actor);
+  const id = crypto.randomUUID();
+  await tx.query(
+    `INSERT INTO channel_accounts (id, brand_id, kind, display_name, phone, source_id, connected_by, link_state, link_state_at)
+     VALUES ($1, $2, 'whatsapp_linked', $3, $4, $5, $6, 'unlinked', now())`,
+    [id, brandId, n.displayName.trim() || "WhatsApp", phone, sourceId, actor.id]);
+  await audit(tx, brandId, actor, { entity: "channel_account", entityId: id, action: "add_linked", newValue: { phone, pipeline: pipeline.key } });
+  return id;
+}
+
+/** Master Admin adds a number that will be linked by QR (Platform console). Nothing is linked yet. */
+export async function addLinkedNumber(db: Database, masterId: string, brandId: string, n: NewLinkedNumber, reason: string): Promise<string> {
+  return withPlatform(db, { masterId, brandId, mode: "write", reason, detail: { action: "add_linked_whatsapp", phone: normalisePhone(n.phone, "60") } },
+    (tx) => insertLinkedNumber(tx, brandId, n, { type: "platform", id: masterId }));
+}
+
+// ---------------------------------------------------------------- the brand's own number admins
+/** Marks this transaction as allowed to write this brand's numbers, after checking "Manage WhatsApp numbers". */
+export async function asNumberAdmin(tx: Tx, access: AccessContext): Promise<void> {
+  if (!can(access, "whatsapp.manage")) throw new ChannelError("You can't manage this brand's WhatsApp numbers.");
+  await tx.query("SELECT set_config('app.number_admin', $1, true)", [access.brandId]);
+}
+
+/** A number admin adds a number to link by QR in their brand's Settings. */
+export async function brandAddLinkedNumber(tx: Tx, access: AccessContext, n: NewLinkedNumber): Promise<string> {
+  await asNumberAdmin(tx, access);
+  return insertLinkedNumber(tx, access.brandId, n, { type: "user", id: access.userId });
+}
+
+/** A number admin starts or ends a link: checks and audits, then the caller talks to the gateway. */
+export async function brandLinkedNumber(tx: Tx, access: AccessContext, accountId: string, what: "link" | "unlink" | "view"): Promise<LinkedNumberRow> {
+  if (!can(access, "whatsapp.manage")) throw new ChannelError("You can't manage this brand's WhatsApp numbers.");
+  const r = (await tx.query<LinkedNumberRow>(
+    "SELECT id, display_name, phone, status, link_state, link_detail, link_state_at FROM channel_accounts WHERE brand_id = $1 AND id = $2 AND kind = 'whatsapp_linked'",
+    [access.brandId, accountId]))[0];
+  if (!r) throw new ChannelError("Number not found.");
+  if (what === "link" && r.status !== "active") throw new ChannelError("This number is paused or disconnected.");
+  if (what === "link" && (await tx.query<{ ok: boolean }>("SELECT EXISTS (SELECT 1 FROM never_link_numbers_check($1)) AS ok", [r.phone]))[0]?.ok) {
+    throw new ChannelError("This number must never be linked by QR.");
+  }
+  if (what !== "view") await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "channel_account", entityId: accountId, action: what });
+  return r;
 }
 
 export interface LinkedNumberRow { id: string; display_name: string; phone: string; status: string; link_state: string | null; link_detail: string | null; link_state_at: string | null }

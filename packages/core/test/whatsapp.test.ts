@@ -32,11 +32,11 @@ beforeAll(async () => {
 });
 
 describe("connecting numbers", () => {
-  it("Starter allows one number; brands can't connect numbers themselves", async () => {
+  it("Starter allows one number; brand staff can't connect numbers without the permission", async () => {
     await expect(connectNumber(db, masterId, brand.brandId, { displayName: "Second", phone: "+60 12 000 0000", phoneNumberId: "99999999", wabaId: "88888888" }, "Second number"))
       .rejects.toThrow(/allows 1 chat number/);
     await expect(asOwner((tx) => tx.query("INSERT INTO channel_accounts (brand_id, kind, display_name, phone, phone_number_id, waba_id) VALUES ($1, 'whatsapp_cloud', 'x', '60123456789', '1', '2')", [brand.brandId])))
-      .rejects.toThrow(/Only the platform owner/);
+      .rejects.toThrow(/allowed to manage WhatsApp numbers/);
   });
 });
 

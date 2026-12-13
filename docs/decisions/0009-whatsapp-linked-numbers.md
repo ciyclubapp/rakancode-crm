@@ -11,3 +11,10 @@
 - Restarts and reconnects are automatic. A new scan (number unlinked on the phone, phone offline about 14 days, restricted or banned) needs a person with the phone: HQ and the Master Admin get an alert, and the Platform console shows a fresh QR or an 8-letter pairing code.
 - Messages on a linked number look the same in the inbox; the number is labelled "Linked by QR". There is no 24-hour window and no templates on a linked number.
 - Sending stays human-paced. Which packages may link a number by QR is a package feature.
+
+## Who connects numbers (decided by Linggam, 14 Dec 2026)
+Rakancode Technologies became an approved Meta Tech Provider on 14 Dec 2026, so brands can connect official numbers themselves.
+- **Official numbers (Cloud API):** the brand connects them in **Settings → WhatsApp numbers** with **Connect WhatsApp** (Meta Embedded Signup: the brand signs in with Meta in Meta's own window; Rakancode never sees its password).
+- **Numbers linked by QR:** the brand adds, scans and unlinks them in the same Settings page, after ticking the risk box (Business package and above; never-link list still applies).
+- **Who in the brand:** people with the permission **Manage WhatsApp numbers** (`whatsapp.manage`, sensitive): the owner, Super Admins and Directors by default; others only if granted.
+- **Master Admin:** keeps the Platform console as a fallback for any brand (manual connect, link, pause, unlink), always logged with a reason.

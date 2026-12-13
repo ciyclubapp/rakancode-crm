@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: brands manage their own WhatsApp numbers (decision 0009, 14 Dec)
+
+- **Settings → WhatsApp numbers:** the brand's numbers and their state. People with the new permission **Manage WhatsApp numbers** (owner, Super Admins and Directors by default) add a number to link by QR (risk box, Business package and above), link it (QR or 8-character code) and unlink it, from their own Settings. Every action is in the brand's audit log.
+- The database guard accepts number changes from the brand's number admins (after the app's permission check) as well as from the Master Admin; the never-link list still applies. Migration 0024.
+- The Platform console stays as the Master Admin's fallback. Official numbers: "Connect WhatsApp" (Meta Embedded Signup) is next.
+
 ## Unreleased: WhatsApp numbers linked by QR (decision 0009)
 
 - **Gateway** in Go (whatsmeow), `gateway/`: keeps numbers linked by QR connected 24/7 in a Cloudflare Container (no VPS). WhatsApp login keys in Neon (role `rakancode_gateway`, schema `whatsmeow`, no access to CRM data), so restarts reconnect without a new scan. Reports (messages, receipts, connection changes) go through an outbox to `/api/gateway/events`, signed with `GATEWAY_SECRET`. Sends are human-paced (2–3.5 s apart per number).

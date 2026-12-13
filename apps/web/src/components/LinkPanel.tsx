@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useEffect, useState } from "react";
-import { startLinkAction, linkStatusAction, unlinkAction, type LinkStatus } from "../../../../actions";
+import type { LinkStatus } from "@/lib/linkStatus";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -16,9 +16,19 @@ const TEXT: Record<string, string> = {
   error: "Something went wrong. Try linking again.",
 };
 
-export function LinkPanel({ brandId, accountId, phone, initialState, initialDetail }: { brandId: string; accountId: string; phone: string; initialState: string; initialDetail: string | null }) {
-  const [started, start, starting] = useActionState<LinkStatus | null, FormData>(startLinkAction.bind(null, brandId, accountId), null);
-  const [unlinked, unlink, unlinking] = useActionState<LinkStatus | null, FormData>(unlinkAction.bind(null, brandId, accountId), null);
+/**
+ * Linking a number by QR: start (QR or 8-character code), follow the gateway, unlink. Used by the brand's
+ * Settings and by the Platform console; each passes its own server actions. needReason: the console asks
+ * for a reason (kept in the private log); the brand's own actions go to its audit log without one.
+ */
+export function LinkPanel({ phone, initialState, initialDetail, startAction, statusAction, unlinkAction, needReason }: {
+  phone: string; initialState: string; initialDetail: string | null; needReason: boolean;
+  startAction: (prev: LinkStatus | null, form: FormData) => Promise<LinkStatus>;
+  statusAction: () => Promise<LinkStatus>;
+  unlinkAction: (prev: LinkStatus | null, form: FormData) => Promise<LinkStatus>;
+}) {
+  const [started, start, starting] = useActionState<LinkStatus | null, FormData>(startAction, null);
+  const [unlinked, unlink, unlinking] = useActionState<LinkStatus | null, FormData>(unlinkAction, null);
   const [st, setSt] = useState<LinkStatus>({ ok: true, state: initialState, detail: initialDetail ?? undefined });
 
   useEffect(() => { if (started?.ok) setSt(started); }, [started]);
@@ -27,11 +37,11 @@ export function LinkPanel({ brandId, accountId, phone, initialState, initialDeta
   useEffect(() => {
     if (!["pairing", "linked", "disconnected"].includes(st.state ?? "")) return;
     const t = setInterval(async () => {
-      const r = await linkStatusAction(brandId, accountId);
+      const r = await statusAction();
       if (r.state) setSt(r);
     }, 3000);
     return () => clearInterval(t);
-  }, [st.state, brandId, accountId]);
+  }, [st.state, statusAction]);
 
   const state = st.state ?? "unlinked";
   const live = state === "connected" || state === "disconnected" || state === "linked";
@@ -67,7 +77,7 @@ export function LinkPanel({ brandId, accountId, phone, initialState, initialDeta
             <label style={{ display: "flex", gap: 6, alignItems: "center", minHeight: 32 }}><input type="radio" name="method" value="qr" defaultChecked /> Scan a QR code</label>
             <label style={{ display: "flex", gap: 6, alignItems: "center", minHeight: 32 }}><input type="radio" name="method" value="code" /> Type an 8-character code</label>
           </fieldset>
-          <input name="reason" placeholder="Reason (kept in your private log)" aria-label="Reason to link" required style={input} />
+          {needReason ? <input name="reason" placeholder="Reason (kept in your private log)" aria-label="Reason to link" required style={input} /> : null}
           {started && !started.ok ? <p className="error" role="alert" style={{ margin: 0 }}>{started.message}</p> : null}
           <button className="btn primary" type="submit" disabled={starting} style={{ alignSelf: "flex-start" }}>{starting ? "Getting ready…" : "Show the code"}</button>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>Have the phone ready: the code is valid for a few minutes. Only the phone for +{phone} can finish the link; any other phone is unlinked straight away.</p>
@@ -78,7 +88,7 @@ export function LinkPanel({ brandId, accountId, phone, initialState, initialDeta
         <form action={unlink} className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <h2 style={{ margin: 0, fontSize: 16 }}>Unlink</h2>
           <p className="muted" style={{ margin: 0 }}>Logs this device out of WhatsApp and deletes its keys. Chats stay in the CRM.</p>
-          <input name="reason" placeholder="Reason to unlink" aria-label="Reason to unlink" required style={input} />
+          {needReason ? <input name="reason" placeholder="Reason to unlink" aria-label="Reason to unlink" required style={input} /> : null}
           {unlinked && !unlinked.ok ? <p className="error" role="alert" style={{ margin: 0 }}>{unlinked.message}</p> : null}
           <button className="btn" type="submit" disabled={unlinking} style={{ alignSelf: "flex-start" }}>{unlinking ? "Unlinking…" : "Unlink this number"}</button>
         </form>
