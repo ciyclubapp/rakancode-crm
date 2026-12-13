@@ -248,3 +248,10 @@ func TestCleanDSN(t *testing.T) {
 		t.Error("dsnHost")
 	}
 }
+
+func TestDsnShapeHidesSecrets(t *testing.T) {
+	got := dsnShape("psqlx 'postgresql://rakancode_gateway:S3cret@pw@host/db'")
+	if strings.Contains(got, "S3cret") || strings.Contains(got, "host") && strings.Contains(got, "host/db") || !strings.Contains(got, "2 @ signs") || !strings.Contains(got, "extra characters") {
+		t.Fatal(got)
+	}
+}

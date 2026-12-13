@@ -20,6 +20,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -60,7 +61,7 @@ func loadConfig() (Config, error) {
 	case c.DatabaseURL == "":
 		return c, errors.New("GATEWAY_DATABASE_URL is not set")
 	case dsnHost(c.DatabaseURL) == "":
-		return c, errors.New("GATEWAY_DATABASE_URL must look like postgresql://rakancode_gateway:PASSWORD@HOST/rakancode_crm?sslmode=require")
+		return c, errors.New("GATEWAY_DATABASE_URL must look like postgresql://rakancode_gateway:PASSWORD@HOST/rakancode_crm?sslmode=require (" + dsnShape(c.DatabaseURL) + ")")
 	case len(c.Secret) < 32:
 		return c, errors.New("GATEWAY_SECRET is missing or shorter than 32 characters")
 	case !strings.HasPrefix(c.CallbackURL, "https://") && !strings.HasPrefix(c.CallbackURL, "http://"):
@@ -138,6 +139,33 @@ func cleanDSN(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.TrimSpace(strings.TrimPrefix(s, "psql"))
 	return strings.Trim(s, `'"`+" \n\r\t")
+}
+
+// dsnShape describes what is wrong with a database address without revealing it (no password, no host).
+func dsnShape(dsn string) string {
+	var notes []string
+	notes = append(notes, fmt.Sprintf("%d characters", len(dsn)))
+	low := strings.ToLower(dsn)
+	if !strings.HasPrefix(low, "postgresql://") && !strings.HasPrefix(low, "postgres://") {
+		if i := strings.Index(low, "postgres"); i > 0 {
+			notes = append(notes, fmt.Sprintf("has %d extra characters before postgresql://", i))
+		} else {
+			notes = append(notes, "does not start with postgresql://")
+		}
+	}
+	if strings.ContainsAny(dsn, " \t\n") {
+		notes = append(notes, "contains spaces or line breaks")
+	}
+	if strings.Contains(dsn, "YOUR_PASSWORD") || strings.Contains(dsn, "REPLACE_WITH") {
+		notes = append(notes, "still has the placeholder instead of the password")
+	}
+	if n := strings.Count(dsn, "@"); n != 1 {
+		notes = append(notes, fmt.Sprintf("has %d @ signs (expected 1; a password with @ must be written %%40)", n))
+	}
+	if _, err := url.Parse(dsn); err != nil {
+		notes = append(notes, "is not a valid address (a password with / ? # % : must be URL-encoded)")
+	}
+	return strings.Join(notes, "; ")
 }
 
 // dsnHost is the database host of a postgres:// URL ("" when it isn't one), for checks and logs.
