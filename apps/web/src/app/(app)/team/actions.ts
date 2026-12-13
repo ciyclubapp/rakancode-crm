@@ -11,15 +11,20 @@ import {
 import { database } from "@/lib/db";
 import { requireWritableContext as requireContext, ReadOnlyBrand, type AppContext } from "@/lib/context";
 import { sendMail } from "@/lib/mail";
+import { appEnv } from "@/lib/env";
 import { invitationEmail } from "@/lib/emails";
+import { partnerEmailBrand, RAKANCODE_EMAIL } from "@/lib/emailBrand";
 
 export interface InviteResult { ok: boolean; message?: string; url?: string; whatsapp?: string; name?: string; emailedTo?: string; emailFailed?: boolean }
 
 /** Emails the invitation; a failure doesn't stop the invite (the link and WhatsApp still work). */
 async function emailInvite(c: AppContext, to: string, name: string, url: string): Promise<Pick<InviteResult, "emailedTo" | "emailFailed">> {
   try {
-    const e = invitationEmail(name, c.brand.name, c.displayName, url);
-    await sendMail({ to, toName: name, subject: e.subject, html: e.html, text: e.text, category: "invitation" });
+    // Brands with their own branding send in their own name; Starter brands send as Rakancode.
+    const own = c.packageFeatures.includes("own_branding");
+    const brand = own ? partnerEmailBrand({ name: c.brand.name, logoPath: c.brand.logo, accentColor: c.brand.accentColor }, new URL(url).origin) : RAKANCODE_EMAIL;
+    const e = invitationEmail(brand, name, c.brand.name, c.displayName, url);
+    await sendMail({ to, toName: name, subject: e.subject, html: e.html, text: e.text, category: "invitation", fromName: brand.fromName });
     return { emailedTo: to };
   } catch (err) {
     console.error("invitation email failed", err instanceof Error ? err.message : String(err));
@@ -32,7 +37,13 @@ async function scoped<T>(fn: (tx: Tx, c: AppContext) => Promise<T>): Promise<T> 
   return withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => fn(tx, c));
 }
 
-async function base(): Promise<string> {
+/** Where invitation links point: the brand's own web address if it has one, else this address. */
+async function base(c?: AppContext): Promise<string> {
+  if (c && c.packageFeatures.includes("own_web_address")) {
+    const own = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) =>
+      tx.query<{ host: string }>("SELECT host FROM brand_web_addresses WHERE brand_id = $1 ORDER BY (host LIKE '%staging%') = $2 DESC, host LIMIT 1", [c.brand.id, /staging/.test(appEnv().APP_URL ?? "")]));
+    if (own[0]) return `${own[0].host.endsWith(".localhost") ? "http" : "https"}://${own[0].host}${own[0].host.endsWith(".localhost") ? ":3000" : ""}`;
+  }
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = host?.startsWith("localhost") ? "http" : "https";
@@ -59,7 +70,7 @@ function readRoles(form: FormData): RoleGrant[] {
 }
 
 function inviteText(brand: string, name: string, url: string) {
-  return `Hi ${name.split(" ")[0]}, you're invited to join ${brand} on Rakancode CRM. Open this link to set up your account (valid for 14 days): ${url}`;
+  return `Hi ${name.split(" ")[0]}, you're invited to join the ${brand} team. Open this link to set up your account (valid for 14 days): ${url}`;
 }
 
 export async function inviteAction(_prev: InviteResult | null, form: FormData): Promise<InviteResult> {
@@ -72,7 +83,7 @@ export async function inviteAction(_prev: InviteResult | null, form: FormData): 
         roles: readRoles(form), canSeePrices: form.get("can_see_prices") === "on",
         endsOn: String(form.get("ends_on") ?? "") || null, staffId: String(form.get("staff_id") ?? "") || null,
       }, c.access);
-      const url = `${await base()}/join/${token}`;
+      const url = `${await base(c)}/join/${token}`;
       const inv = (await tx.query<{ mobile: string; email: string }>("SELECT mobile, email FROM invitations WHERE id = $1", [invitationId]))[0]!;
       revalidatePath("/team");
       return { ok: true, url, name: fullName, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, fullName, url))}`,
@@ -88,7 +99,7 @@ export async function newLinkAction(invitationId: string): Promise<InviteResult>
     return await scoped(async (tx, c) => {
       const token = await newInvitationLink(tx, c.brand.id, invitationId, c.access);
       const inv = (await tx.query<{ full_name: string; mobile: string; email: string }>("SELECT full_name, mobile, email FROM invitations WHERE id = $1", [invitationId]))[0]!;
-      const url = `${await base()}/join/${token}`;
+      const url = `${await base(c)}/join/${token}`;
       revalidatePath("/team");
       return { ok: true, url, name: inv.full_name, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, inv.full_name, url))}`,
         ...(await emailInvite(c, inv.email, inv.full_name, url)) };

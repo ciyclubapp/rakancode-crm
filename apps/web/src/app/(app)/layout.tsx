@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
   const c = await requireContext();
-  const icon = c.brand.favicon ?? c.brand.logo;
+  // Brands with their own branding never show Rakancode's icon, even without an image of their own.
+  const icon = c.brand.favicon ?? c.brand.logo ?? (c.packageFeatures.includes("own_branding") ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" : null);
   return { title: `${c.brand.name} · CRM`, ...(icon ? { icons: { icon } } : {}) };
 }
 

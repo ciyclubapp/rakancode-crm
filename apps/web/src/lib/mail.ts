@@ -4,14 +4,15 @@
 // Locally, with neither, emails are written to the server log so sign-in flows can be tried.
 import { appEnv } from "./env";
 
-export interface Mail { to: string; toName?: string | null; subject: string; html: string; text: string; category: string }
+/** fromName: the sending brand's name (a partner's emails show their own name). */
+export interface Mail { to: string; toName?: string | null; subject: string; html: string; text: string; category: string; fromName?: string }
 
 export class MailError extends Error {}
 
 export async function sendMail(m: Mail): Promise<void> {
   const env = appEnv();
   const from = env.MAIL_FROM ?? "no-reply@mail.rakancode.com";
-  const fromName = env.MAIL_FROM_NAME ?? "Rakancode";
+  const fromName = m.fromName ?? env.MAIL_FROM_NAME ?? "Rakancode";
   const provider = env.MAIL_PROVIDER ?? (env.EMAIL ? "cloudflare" : "sendgrid");
   if (provider === "cloudflare" && env.EMAIL) {
     try {
@@ -19,7 +20,7 @@ export async function sendMail(m: Mail): Promise<void> {
         from: { email: from, name: fromName },
         to: m.toName ? { email: m.to, name: m.toName } : m.to,
         subject: m.subject, html: m.html, text: m.text,
-        headers: { "X-Rakancode-Category": m.category },
+        headers: { "X-Mail-Category": m.category },
       });
       return;
     } catch (e) {

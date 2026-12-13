@@ -76,7 +76,7 @@ export default async function Join({ params, searchParams }: { params: Promise<{
       {!session ? (
         <>
           <label className="field">Full name<input name="full_name" defaultValue={inv.fullName} required /></label>
-          <label className="field">Choose a password (10+ characters; or your existing Rakancode password)
+          <label className="field">Choose a password (10+ characters; or your existing password)
             <input name="password" type="password" autoComplete="new-password" minLength={10} required /></label>
           <button className="btn primary" type="submit">Continue</button>
         </>

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Full white label on partner addresses
+
+- On a partner's own address nothing says Rakancode: no "New here? Start free" on sign-in; the sign-up page says accounts are by invitation and refuses to create a workspace; the join page no longer mentions a Rakancode password; a partner without its own image gets a blank tab icon, never Rakancode's.
+- Emails in the partner's own name, logo and colour: password reset (asked on the partner's address; its link now uses that address too, it used to point at Rakancode's) and invitations from brands with own branding (link on the brand's own web address). Sender name is the brand. Starter brands still send as Rakancode.
+- The WhatsApp invitation text no longer mentions Rakancode for anyone. Colour preset "Rakancode teal" renamed "Teal".
+
 ## Unreleased: Automatic logo compression
 
 - Logos are made light in the browser before upload: fitted in 256 px (then 224, 192 if needed) and saved as PNG or WebP at falling quality (transparency kept) until 40 KB or less; never more than 200 KB. Files up to 15 MB are accepted. A small logo already within 256 px is kept exactly as uploaded. The saved size is shown, e.g. "Saved at 256×256 px, 16 KB (from 7.1 MB)".

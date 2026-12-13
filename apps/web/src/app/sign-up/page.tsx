@@ -6,6 +6,7 @@ import { database } from "@/lib/db";
 import { COUNTRIES } from "@/lib/countries";
 import { PhoneInput } from "@/components/PhoneInput";
 import { AuthFrame } from "@/components/AuthFrame";
+import { hostBrand } from "@/lib/hostBrand";
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "brand";
@@ -13,6 +14,8 @@ function slugify(s: string) {
 
 async function signUp(form: FormData) {
   "use server";
+  // A partner's own address is invitation-only: no new Rakancode workspaces from there.
+  if (await hostBrand()) redirect("/sign-up");
   const session = await auth().api.getSession({ headers: await headers() });
   const name = session?.user.name ?? String(form.get("name") ?? "").trim();
   const email = session?.user.email ?? String(form.get("email") ?? "").trim();
@@ -54,6 +57,18 @@ export const dynamic = "force-dynamic";
 export default async function SignUp({ searchParams }: { searchParams: Promise<{ error?: string; step?: string }> }) {
   const { error } = await searchParams;
   const session = await auth().api.getSession({ headers: await headers() });
+  const partner = await hostBrand();
+  if (partner) {
+    return (
+      <AuthFrame>
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <h1 style={{ margin: 0, fontSize: "1.4rem" }}>Joining {partner.name}?</h1>
+          <p style={{ margin: 0 }}>Accounts here are by invitation. Ask your manager to invite you; the invitation comes by email or WhatsApp with a link to set up your account.</p>
+          <p className="muted" style={{ margin: 0 }}>Already have an account? <a href="/sign-in">Sign in</a></p>
+        </div>
+      </AuthFrame>
+    );
+  }
   return (
     <AuthFrame>
       <form action={signUp} className="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", gap: 14 }}>

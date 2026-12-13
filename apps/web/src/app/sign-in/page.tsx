@@ -19,6 +19,8 @@ async function signIn(form: FormData) {
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
   const { error, reset } = await searchParams;
+  // On a partner's own address people join by invitation only; there is no free sign-up there.
+  const onPartner = !!(await hostBrand());
   return (
     <AuthFrame>
       <form action={signIn} className="card" style={{ width: "100%", maxWidth: 400, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -30,7 +32,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         <button className="btn primary" type="submit">Sign in</button>
         <div className="auth-links">
           <a href="/forgot-password">Forgot password?</a>
-          <span className="muted">New here? <a href="/sign-up">Start free</a></span>
+          {onPartner ? null : <span className="muted">New here? <a href="/sign-up">Start free</a></span>}
         </div>
       </form>
     </AuthFrame>

@@ -8,7 +8,7 @@ import { LogoInput } from "@/components/LogoInput";
 import { PhoneInput } from "@/components/PhoneInput";
 
 const PRESETS: [string, string][] = [
-  ["Rakancode teal", "#0F766E"], ["Sky blue", "#0EA5E9"], ["Royal blue", "#2563EB"], ["Violet", "#7C3AED"],
+  ["Teal", "#0F766E"], ["Sky blue", "#0EA5E9"], ["Royal blue", "#2563EB"], ["Violet", "#7C3AED"],
   ["Rose", "#E11D48"], ["Orange", "#EA580C"], ["Green", "#16A34A"], ["Black", "#111827"],
 ];
 
