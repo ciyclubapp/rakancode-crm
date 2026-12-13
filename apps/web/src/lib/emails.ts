@@ -50,3 +50,30 @@ export function invitationEmail(brand: EmailBrand, name: string, team: string, i
       `You received this because someone at ${esc(team)} invited this email address. ${esc(brand.footer)}`),
   };
 }
+
+/** Mika's 8:30 morning brief. Names and previews come from leads, so everything is escaped. */
+export function morningBriefEmail(brand: EmailBrand, workspace: string, name: string, day: string, brief: import("@rakancode/core").Brief, origin: string) {
+  const first = name.split(/\s+/)[0] || "there";
+  const nice = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const sections: [string, import("@rakancode/core").BriefSection, boolean][] = [
+    ["Chats waiting for your reply", brief.chats, true], ["Hot leads", brief.hot, false],
+    ["Waiting for a first contact", brief.waiting, false], ["Your leads quiet for 3+ days", brief.quiet, false],
+  ];
+  const link = (i: import("@rakancode/core").BriefItem, chat: boolean) => `${origin}${chat && i.conversationId ? `/inbox/${i.conversationId}` : `/leads/${i.leadId}`}`;
+  const html = sections.filter(([, s]) => s.count).map(([title, s, chat]) =>
+    `<h2 style="margin:18px 0 6px;font-size:15px">${esc(title)} <span style="color:#64748B;font-weight:400">(${s.count})</span></h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${s.items.map((i) =>
+      `<tr><td style="padding:6px 0;border-bottom:1px solid #E2E8F0;font-size:14px"><a href="${esc(link(i, chat))}" style="color:#0F172A;font-weight:600;text-decoration:none">${esc(i.name)}</a><br><span style="color:#64748B;font-size:13px">${esc(i.detail ?? "")}</span></td></tr>`).join("")}</table>${
+      s.count > s.items.length ? `<p style="margin:6px 0 0;font-size:13px;color:#64748B">and ${s.count - s.items.length} more</p>` : ""}`).join("");
+  const text = sections.filter(([, s]) => s.count).map(([title, s, chat]) =>
+    `${title} (${s.count})\n${s.items.map((i) => `- ${i.name}${i.detail ? `: ${i.detail}` : ""}\n  ${link(i, chat)}`).join("\n")}`).join("\n\n");
+  const counts = [brief.chats.count ? `${brief.chats.count} chat${brief.chats.count === 1 ? "" : "s"} to answer` : null, brief.hot.count ? `${brief.hot.count} hot` : null].filter(Boolean).join(", ");
+  return {
+    subject: `Your ${workspace} brief for ${nice}${counts ? `: ${counts}` : ""}`,
+    text: `Good morning ${first},\n\nHere's what Mika found for you today.\n\n${text}\n\nOpen Mika's Desk: ${origin}/desk\n\nTo stop these emails, switch off the morning brief in My profile.\n${brand.footer}`,
+    html: layout(brand, `Good morning, ${first}`,
+      `<p style="margin:0">Here's what Mika found for you today, ${esc(nice)}.</p>${html}`,
+      { label: "Open Mika's Desk", url: `${origin}/desk` },
+      `To stop these emails, switch off the morning brief in My profile. ${esc(brand.footer)}`),
+  };
+}

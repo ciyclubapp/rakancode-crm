@@ -45,3 +45,9 @@ The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separa
 3. Subscribe the WABA to the app (WhatsApp Manager or `POST /{waba-id}/subscribed_apps`).
 4. Platform → the brand → WhatsApp numbers: name, number, phone number ID, WABA ID, pipeline, reason.
 5. The test number only messages approved recipients (Meta → API Setup → "To").
+
+## Mika (phase 4)
+
+1. Worker secret on `rakancode-crm-staging`, entered by Linggam: `ANTHROPIC_API_KEY` (Anthropic Console → API keys; a key for a Rakancode workspace with a monthly spend limit). Cloudflare dashboard → Workers → rakancode-crm-staging → Settings → Variables and Secrets → Add → type Secret. Optional plain variables: `AI_MODEL` (default `claude-sonnet-5-5`), `AI_BASE_URL` (a Cloudflare AI Gateway address).
+2. The hourly cron (`30 * * * *`) comes from `wrangler.jsonc` with each deploy. Briefs go to people for whom it is 8:xx in their brand's time zone.
+3. Check: open a chat → "Draft with Mika"; open a lead → "Ask Mika to read this lead"; Business brands → Mika Insights.

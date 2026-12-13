@@ -23,6 +23,11 @@ export interface AppEnv {
   WHATSAPP_VERIFY_TOKEN?: string;
   /** Graph API version, e.g. v27.0. */
   WHATSAPP_GRAPH_VERSION?: string;
+  /** Mika's AI model: the Anthropic API key is a secret entered by a person. AI_MODEL and AI_BASE_URL
+   *  (e.g. a Cloudflare AI Gateway address) are optional settings. */
+  ANTHROPIC_API_KEY?: string;
+  AI_MODEL?: string;
+  AI_BASE_URL?: string;
   HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;
 }

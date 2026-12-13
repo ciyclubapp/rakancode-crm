@@ -1,11 +1,13 @@
 // One lead: who, where it stands, its fields, and its timeline. Phone first.
 import { notFound } from "next/navigation";
-import { withBrand, getLead, listNumbers, conversationForLead } from "@rakancode/core";
+import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { addNoteAction } from "../actions";
 import { openLeadChatAction } from "../../inbox/actions";
 import { StagePicker, FieldEditor } from "./LeadControls";
+import { MikaLeadCard } from "@/components/MikaLeadCard";
+import { mikaStatus } from "@/lib/ai";
 
 const KIND: Record<string, string> = {
   arrived: "Arrived", repeat_enquiry: "Enquired again", stage: "Moved", owner: "Handed to", note: "Note", field: "Updated", outcome: "Closed",
@@ -22,10 +24,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const found = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
     const l = await getLead(tx, c.access, c.allCountries, id, allowed(c, "prices.see"));
     if (!l) return null;
-    return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id) };
+    return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id) };
   });
   if (!found) notFound();
-  const { lead, numbers, chat } = found;
+  const { lead, numbers, chat, insight } = found;
+  const mika = mikaStatus(c.packageFeatures);
   const mayEdit = allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId;
   const stageName = (stageId: unknown) => lead.stages.find((s) => s.key === stageId)?.name;
   const extra = (lead.fields.extra ?? {}) as Record<string, unknown>;
@@ -51,6 +54,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
         <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
       </section>
+
+      {mika.replies ? <MikaLeadCard leadId={lead.id} insight={insight} canRefresh={!c.readOnly} ready={mika.ready} /> : null}
 
       <section className="card">
         <h2 style={{ marginTop: 0, fontSize: 16 }}>Details</h2>

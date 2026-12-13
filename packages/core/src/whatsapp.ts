@@ -140,7 +140,8 @@ export function windowOpen(lastInboundAt: string | Date | null, now = new Date()
   return now.getTime() - new Date(lastInboundAt).getTime() < WINDOW_HOURS * 3600_000;
 }
 
-export interface Outgoing { kind: "text"; body: string } 
+/** mikaDraft: the text came from a Mika draft, sent unchanged ("as_is") or after changes ("edited"). */
+export interface Outgoing { kind: "text"; body: string; mikaDraft?: "as_is" | "edited" | null }
 export interface OutgoingTemplate { kind: "template"; name: string; language: string; params: string[]; preview: string }
 
 /** Who to send to: their phone number when we know it, else their user ID (Meta's recipient field). */
@@ -171,10 +172,11 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
   }
   const id = crypto.randomUUID();
   await tx.query(
-    `INSERT INTO messages (id, brand_id, conversation_id, direction, type, body, template_name, payload, status, sent_by)
-     VALUES ($1, $2, $3, 'out', $4, $5, $6, $7::text::jsonb, 'sending', $8)`,
+    `INSERT INTO messages (id, brand_id, conversation_id, direction, type, body, template_name, payload, status, sent_by, mika_draft)
+     VALUES ($1, $2, $3, 'out', $4, $5, $6, $7::text::jsonb, 'sending', $8, $9)`,
     [id, access.brandId, conversationId, out.kind, out.kind === "text" ? out.body.trim() : out.preview, out.kind === "template" ? out.name : null,
-     JSON.stringify(out.kind === "template" ? { language: out.language, params: out.params } : null), access.membershipId]);
+     JSON.stringify(out.kind === "template" ? { language: out.language, params: out.params } : null), access.membershipId,
+     out.kind === "text" ? out.mikaDraft ?? null : null]);
   await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0 WHERE brand_id = $1 AND id = $2",
     [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
   if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);

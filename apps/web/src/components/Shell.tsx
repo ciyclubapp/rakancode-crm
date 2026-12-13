@@ -14,6 +14,7 @@ const ITEMS: { key: MenuKey; href: string; label: string; d: string }[] = [
   { key: "leads", href: "/leads", label: "Leads", d: "M16 20c0-3-2-5-6-5s-6 2-6 5M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8" },
   { key: "handoffs", href: "/handoffs", label: "Hand-offs", d: "M12 7v5l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
   { key: "league", href: "/league", label: "Branch league", d: "M6 20V10M12 20V4M18 20v-7" },
+  { key: "insights", href: "/insights", label: "Mika Insights", d: "M4 20V10M10 20V4M16 20v-7M21 4l-3 3M18 2v2M21 7h-2" },
   { key: "newsroom", href: "/newsroom", label: "Mika's newsroom", d: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5" },
   { key: "reports", href: "/reports", label: "Reports", d: "M12 3v9h9M21 12a9 9 0 1 1-9-9" },
   { key: "team", href: "/team", label: "Team & roles", d: "M17 20c0-3-2-5-5-5s-5 2-5 5M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8" },

@@ -2,7 +2,9 @@
 // details on the right (a sheet on smaller screens). Phones show the chat alone with a back button.
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { withBrand, listConversations, openConversation, listNumbers, getLead, type MetaTemplate } from "@rakancode/core";
+import { withBrand, listConversations, openConversation, listNumbers, getLead, getLeadInsight, type MetaTemplate } from "@rakancode/core";
+import { MikaLeadCard } from "@/components/MikaLeadCard";
+import { mikaStatus } from "@/lib/ai";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { whatsappApi } from "@/lib/whatsapp";
@@ -30,10 +32,12 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
     const rows = await listConversations(tx, c.access, c.allCountries);
     const number = (await listNumbers(tx, c.brand.id)).find((n) => n.id === t.conversation.channel_account_id);
     const lead = t.conversation.lead_id ? await getLead(tx, c.access, c.allCountries, t.conversation.lead_id, allowed(c, "prices.see")) : null;
-    return { ...t, rows, number, lead };
+    const insight = lead ? await getLeadInsight(tx, c.brand.id, lead.id) : null;
+    return { ...t, rows, number, lead, insight };
   });
   if (!data) notFound();
-  const { conversation: conv, messages, windowOpen, rows, number, lead } = data;
+  const { conversation: conv, messages, windowOpen, rows, number, lead, insight } = data;
+  const mika = mikaStatus(c.packageFeatures);
 
   let templates: MetaTemplate[] = [];
   let templateError: string | null = null;
@@ -91,7 +95,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
           })}
         </Wall>
         {maySend ? (
-          <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={!!api} />
+          <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={!!api} mika={mika.replies} mikaReady={mika.ready} />
         ) : (
           <div className="ibx-compose"><p className="ibx-note">{number?.status !== "active" ? "This WhatsApp number is paused." : c.readOnly ? "This brand is read-only." : "You can read this conversation but not send messages."}</p></div>
         )}
@@ -105,6 +109,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
             <span className="ibx-sub">{[lead.source_name ? `from ${lead.source_name}` : null, lead.country_code].filter(Boolean).join(" · ")}</span>
           </div>
           <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
+          {mika.replies ? <MikaLeadCard leadId={lead.id} insight={insight} canRefresh={!c.readOnly} ready={mika.ready} compact /> : null}
           <div><div className="panel-label">Owner</div><div className="panel-value">{lead.owner_name ?? "Nobody yet"}</div></div>
           {lead.phone ? <div><div className="panel-label">Phone</div><div className="panel-value"><a href={`tel:+${lead.phone}`}>+{lead.phone}</a></div></div> : null}
           {lead.email ? <div><div className="panel-label">Email</div><div className="panel-value"><a href={`mailto:${lead.email}`}>{lead.email}</a></div></div> : null}

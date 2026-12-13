@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: Mika, first release (phase 4)
+
+- **Draft with Mika** in each WhatsApp chat: Mika writes a reply from the chat, the lead's details and the brand's instructions; a person checks, edits and sends it. Drafts that mention money or grants are held back. Sent drafts are marked (as is / edited).
+- **Mika on each lead** (chat panel and lead page): summary, next step and a hot / warm / cold score, updated on request.
+- **Today's brief** on Mika's Desk, and emailed at 8:30 in the brand's time zone (switch in My profile).
+- **Mika Insights** (Business and up): ask about your leads; answers with a chart, counting only leads you may see.
+- **Settings → Mika**: instructions for the whole brand and per pipeline (new permission "Edit Mika's instructions").
+- Migration 0022: brand time zone, `mika_instructions`, `lead_ai`, `ai_usage`, `brief_runs`, `messages.mika_draft`, `memberships.morning_brief`, `brief_due()`.
+- The Worker now has an hourly cron (`worker.ts`). Needs the secret `ANTHROPIC_API_KEY`, entered by a person. See decision 0008.
+
 ## Unreleased: Suspend and delete branches
 
 - Suspend, resume and delete a branch (migration 0021): only HQ (the brand owner or a Super Admin, in Settings → Branches), the branch's own Branch owner, and the Master Admin (Platform console, with a reason in the private log). Managers and Admins can't, even with "Add and change branches".

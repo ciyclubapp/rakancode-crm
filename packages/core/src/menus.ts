@@ -7,6 +7,7 @@ export const MENUS = {
   leads:       { label: "Leads",            feature: null },
   handoffs:    { label: "Hand-offs",        feature: "handoff_timer" },
   league:      { label: "Branch league",    feature: "league_table" },
+  insights:    { label: "Mika Insights",    feature: "insights" },
   newsroom:    { label: "Mika's newsroom",  feature: "insights" },
   sequences:   { label: "Follow-ups",       feature: "sequences" },
   sources:     { label: "Lead sources",     feature: "forms" },

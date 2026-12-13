@@ -30,12 +30,24 @@ async function saveProfile(form: FormData) {
   redirect(error ? `/profile?error=${encodeURIComponent(error)}` : "/profile?saved=1");
 }
 
+async function saveBrief(form: FormData) {
+  "use server";
+  const c = await requireWritableContext();
+  await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) =>
+    tx.query("UPDATE memberships SET morning_brief = $2 WHERE id = $1", [c.access.membershipId, form.get("brief") === "on"]));
+  revalidatePath("/profile");
+  redirect("/profile?saved=1");
+}
+
 export default async function Profile({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const q = await searchParams;
   const c = await requireContext();
   const me = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => (await listTeam(tx, c.brand.id)).find((m) => m.membership_id === c.access.membershipId)!);
   const phone = splitPhone(me.mobile);
   const jar = await cookies();
+  const brief = c.packageFeatures.includes("ai_replies")
+    ? (await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => tx.query<{ morning_brief: boolean }>("SELECT morning_brief FROM memberships WHERE id = $1", [c.access.membershipId])))[0]?.morning_brief ?? true
+    : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 560 }}>
       <h1 style={{ margin: 0, fontSize: 22 }}>My profile</h1>
@@ -48,6 +60,16 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         <div className="field">Theme<ThemePicker initial={c.theme} /></div>
         <span className="muted" style={{ fontSize: 13 }}>Saved on this device.</span>
       </section>
+      {brief !== null ? (
+        <form action={saveBrief} className="card" aria-labelledby="brief-h" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <h2 id="brief-h" style={{ margin: 0, fontSize: 16 }}>Mika's morning brief</h2>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" name="brief" defaultChecked={brief} style={{ marginTop: 4 }} />
+            <span>Email me my brief at 8:30 each morning: chats waiting for my reply, hot leads, new leads and my quiet leads. Days with nothing to report send nothing.</span>
+          </label>
+          <button className="btn" type="submit" style={{ alignSelf: "flex-start" }} disabled={c.readOnly}>Save</button>
+        </form>
+      ) : null}
       <form action={saveProfile} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <label className="field">Full name<input name="full_name" defaultValue={me.full_name ?? ""} required /></label>
         <PhoneInput name="mobile" label="Mobile number" defaultCode={phone.code} defaultNumber={phone.number} />

@@ -1,7 +1,8 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions } from "@rakancode/core";
+import { MikaInstructions } from "./MikaInstructions";
 import { splitPhone } from "@/components/PhoneInput";
 import { BrandForm } from "./BrandForm";
 import { Branches } from "./Branches";
@@ -104,6 +105,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       [c.brand.id, c.access.membershipId])).map((r) => r.scope_id),
     limit: ((await tx.query<{ limits: Record<string, unknown> }>("SELECT p.limits FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [c.brand.id]))[0]?.limits.branches ?? null) as number | null,
   }));
+  const mikaOn = c.packageFeatures.includes("ai_replies");
+  const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getMikaInstructions(tx, c.brand.id)) : null;
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
   return (
@@ -145,6 +148,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               .map((b) => [b.id, branchData.owned === null ? "hq" as const : "branch" as const]))} />
         </div>
       </details>
+      {mika ? (
+        <details className="set" name="settings" open={open === "mika"}>
+          <summary><span className="set-title">Mika</span><span className="set-sub">What Mika knows about {c.brand.name}, for drafts and summaries</span></summary>
+          <div className="set-body">
+            <MikaInstructions brandName={c.brand.name} brand={mika.brand} pipelines={mika.pipelines} canEdit={allowed(c, "mika.manage") && !c.readOnly} />
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }

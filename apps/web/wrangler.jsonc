@@ -5,7 +5,7 @@
   "name": "rakancode-crm",
   // Cloudflare account (Ciyclubapp@gmail.com's Account). An account id is not a secret.
   "account_id": "76711c66727f7959c2f977aead329dc4",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
@@ -31,6 +31,9 @@
       ],
       // Cloudflare Email Service (sending domain mail.rakancode.com). This app may only send as no-reply@.
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mail.rakancode.com"] }],
+      // Mika's morning brief: every hour at :30 the Worker sends the briefs of people for whom it is 8:30
+      // in their brand's time zone (worker.ts → /api/cron/morning-brief).
+      "triggers": { "crons": ["30 * * * *"] },
       // Keep the workers.dev address as a backup (it switches off by default once routes are set).
       "workers_dev": true,
       // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).

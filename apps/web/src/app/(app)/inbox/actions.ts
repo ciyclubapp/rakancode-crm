@@ -39,8 +39,8 @@ async function send(conversationId: string, out: Parameters<typeof prepareSend>[
   return { ok: true };
 }
 
-export async function sendTextAction(conversationId: string, body: string): Promise<SendResult> {
-  return send(conversationId, { kind: "text", body });
+export async function sendTextAction(conversationId: string, body: string, mikaDraft?: "as_is" | "edited" | null): Promise<SendResult> {
+  return send(conversationId, { kind: "text", body, mikaDraft: mikaDraft === "as_is" || mikaDraft === "edited" ? mikaDraft : null });
 }
 
 export async function sendTemplateAction(conversationId: string, t: { name: string; language: string; params: string[]; preview: string }): Promise<SendResult> {
