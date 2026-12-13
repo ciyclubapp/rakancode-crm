@@ -7,6 +7,10 @@ import { requireContext, requireWritableContext } from "@/lib/context";
 import { PhoneInput, splitPhone } from "@/components/PhoneInput";
 import { PhotoInput } from "@/components/PhotoInput";
 import { LANGUAGES } from "@/lib/languages";
+import { cookies } from "next/headers";
+import { TextSizePicker } from "@/components/TextSizePicker";
+import { textSizeFrom } from "@/lib/textSize";
+import { ThemePicker } from "@/components/ThemePicker";
 
 async function saveProfile(form: FormData) {
   "use server";
@@ -31,12 +35,19 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const c = await requireContext();
   const me = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => (await listTeam(tx, c.brand.id)).find((m) => m.membership_id === c.access.membershipId)!);
   const phone = splitPhone(me.mobile);
+  const jar = await cookies();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 560 }}>
       <h1 style={{ margin: 0, fontSize: 22 }}>My profile</h1>
       <p className="muted" style={{ margin: 0 }}>{me.email} · {me.is_owner ? "Owner" : me.roles.map((r) => r.name + (r.scope_name ? ` (${r.scope_name})` : "")).join(", ")}</p>
       {q.saved ? <p role="status" style={{ margin: 0 }}>Saved.</p> : null}
       {q.error ? <p className="error" role="alert" style={{ margin: 0 }}>{q.error}</p> : null}
+      <section className="card" aria-labelledby="look" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <h2 id="look" style={{ margin: 0, fontSize: 16 }}>Display</h2>
+        <div className="field">Text size<TextSizePicker initial={textSizeFrom(jar.get("rc_text")?.value)} /></div>
+        <div className="field">Theme<ThemePicker initial={c.theme} /></div>
+        <span className="muted" style={{ fontSize: 13 }}>Saved on this device.</span>
+      </section>
       <form action={saveProfile} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <label className="field">Full name<input name="full_name" defaultValue={me.full_name ?? ""} required /></label>
         <PhoneInput name="mobile" label="Mobile number" defaultCode={phone.code} defaultNumber={phone.number} />

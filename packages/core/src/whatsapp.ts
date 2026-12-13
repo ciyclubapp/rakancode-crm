@@ -190,7 +190,7 @@ export async function markFailed(tx: Tx, brandId: string, messageId: string, err
 }
 
 export interface ConversationRow {
-  id: string; channel_account_id: string; contact_phone: string | null; contact_username: string | null; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null;
+  id: string; channel_account_id: string; contact_phone: string | null; contact_username: string | null; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null; stage_outcome: string | null; stage_position: number | null;
   owner_name: string | null; last_message_at: string; last_inbound_at: string | null; last_preview: string; unread: number; number_name: string;
 }
 
@@ -209,7 +209,7 @@ export async function listConversations(tx: Tx, access: AccessContext, allCountr
   params.push(...scope.params);
   where.push(scope.sql);
   return tx.query<ConversationRow>(
-    `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, coalesce(m.full_name, u.name) AS owner_name,
+    `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, s.outcome AS stage_outcome, s.position AS stage_position, coalesce(m.full_name, u.name) AS owner_name,
             c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id
        LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
@@ -225,7 +225,7 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
   const rows = await listConversations(tx, access, allCountries);
   const conv = rows.find((r) => r.id === conversationId)
     ?? (await tx.query<ConversationRow>(
-      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, s.outcome AS stage_outcome, s.position AS stage_position, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
          FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
         WHERE c.brand_id = $1 AND c.id = $2 AND ${leadScope(access, allCountries, 3).sql}`, [access.brandId, conversationId, ...leadScope(access, allCountries, 3).params]))[0];
   if (!conv) return null;

@@ -1,15 +1,20 @@
-// The list of conversations (server component). Used alone on /inbox and beside the thread on wide screens.
+// The conversation list (server component): avatars, unread counts and coloured stage chips.
 import type { ConversationRow } from "@rakancode/core";
+import { initials, colours, listTime } from "@/lib/people";
 
 /** How a contact is named: their lead, their WhatsApp profile name, their number, else their username. */
 export function contactLabel(r: Pick<ConversationRow, "lead_name" | "contact_name" | "contact_phone" | "contact_username">): string {
   return r.lead_name || r.contact_name || (r.contact_phone ? `+${r.contact_phone}` : r.contact_username ? `@${r.contact_username}` : "WhatsApp user");
 }
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  const sameDay = new Date().toDateString() === d.toDateString();
-  return new Intl.DateTimeFormat("en-MY", { timeZone: "Asia/Kuala_Lumpur", ...(sameDay ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short" }) }).format(d);
+export function Avatar({ name, seed, size }: { name: string; seed: string; size?: "sm" | "lg" }) {
+  return <span className={`av${size ? ` ${size}` : ""}`} style={colours(seed)} aria-hidden="true">{initials(name)}</span>;
+}
+
+export function StageChip({ name, outcome, position }: { name: string | null; outcome: string | null; position: number | null }) {
+  if (!name) return null;
+  const kind = outcome === "won" ? "won" : outcome === "lost" ? "lost" : position !== null && position <= 1 ? "new" : "open";
+  return <span className={`chip ${kind}`}>{name}</span>;
 }
 
 export function ConversationList({ rows, current, filter }: { rows: ConversationRow[]; current?: string; filter: { mine: boolean; unread: boolean; q: string } }) {
@@ -21,34 +26,47 @@ export function ConversationList({ rows, current, filter }: { rows: Conversation
     if (n.q) s.set("q", n.q);
     return `/inbox${s.size ? `?${s}` : ""}`;
   };
+  const unreadTotal = rows.reduce((n, r) => n + (r.unread ? 1 : 0), 0);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-      <form action="/inbox" style={{ display: "flex", gap: 6 }}>
-        {filter.mine ? <input type="hidden" name="mine" value="1" /> : null}
-        {filter.unread ? <input type="hidden" name="unread" value="1" /> : null}
-        <input name="q" defaultValue={filter.q} placeholder="Search name, number or @username" aria-label="Search conversations"
-          style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" }} />
-      </form>
-      <div style={{ display: "flex", gap: 6 }}>
-        <a className={`btn${filter.mine ? " primary" : ""}`} href={link({ mine: !filter.mine })} aria-pressed={filter.mine}>Mine</a>
-        <a className={`btn${filter.unread ? " primary" : ""}`} href={link({ unread: !filter.unread })} aria-pressed={filter.unread}>Unread</a>
+    <aside className="ibx-list" aria-label="Conversations">
+      <div className="ibx-head">
+        <h1 className="ibx-title">Inbox</h1>
+        <form action="/inbox" role="search">
+          {filter.mine ? <input type="hidden" name="mine" value="1" /> : null}
+          {filter.unread ? <input type="hidden" name="unread" value="1" /> : null}
+          <input className="ibx-search" name="q" defaultValue={filter.q} placeholder="Search name, number or @username" aria-label="Search conversations" />
+        </form>
+        <div className="ibx-filters">
+          <a className="pill" href={link({ mine: false, unread: false })} aria-pressed={!filter.mine && !filter.unread}>All</a>
+          <a className="pill" href={link({ mine: !filter.mine })} aria-pressed={filter.mine}>Mine</a>
+          <a className="pill" href={link({ unread: !filter.unread })} aria-pressed={filter.unread}>Unread{unreadTotal && !filter.unread ? ` ${unreadTotal}` : ""}</a>
+        </div>
       </div>
-      {rows.length === 0 ? <p className="muted">No conversations{filter.mine || filter.unread || filter.q ? " match" : " yet. Messages to your WhatsApp number appear here"}.</p> : null}
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-        {rows.map((r) => (
-          <li key={r.id}>
-            <a href={`/inbox/${r.id}`} data-conversation={r.id} aria-current={r.id === current ? "page" : undefined}
-              style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 8px", padding: "10px 12px", borderRadius: 10, textDecoration: "none", color: "var(--text)",
-                background: r.id === current ? "var(--soft, rgba(127,127,127,.14))" : "transparent", border: "1px solid var(--line)" }}>
-              <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contactLabel(r)}</strong>
-              <span className="muted" style={{ fontSize: 12 }}>{when(r.last_message_at)}</span>
-              <span className="muted" style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.last_preview}</span>
-              {r.unread ? <span aria-label={`${r.unread} unread`} style={{ justifySelf: "end", minWidth: 22, height: 22, borderRadius: 11, background: "var(--accent)", color: "#fff", fontSize: 12, display: "grid", placeItems: "center", padding: "0 6px" }}>{r.unread}</span> : <span />}
-              <span className="muted" style={{ fontSize: 12, gridColumn: "1 / -1" }}>{[r.stage_name, r.owner_name ? `with ${r.owner_name}` : null].filter(Boolean).join(" · ")}</span>
-            </a>
-          </li>
-        ))}
+      {rows.length === 0 ? (
+        <p className="ibx-note" style={{ padding: "1.2rem 1rem" }}>
+          {filter.mine || filter.unread || filter.q ? "No conversations match." : "When someone messages your WhatsApp number, the conversation appears here."}
+        </p>
+      ) : null}
+      <ul className="ibx-rows">
+        {rows.map((r) => {
+          const name = contactLabel(r);
+          return (
+            <li key={r.id}>
+              <a href={`/inbox/${r.id}`} data-conversation={r.id} aria-current={r.id === current ? "page" : undefined} className={`ibx-row${r.unread ? " unread" : ""}`}>
+                <Avatar name={name} seed={r.lead_id ?? r.id} />
+                <span className="ibx-name">{name}</span>
+                <span className="ibx-time">{listTime(r.last_message_at)}</span>
+                <span className="ibx-preview">{r.last_preview}</span>
+                {r.unread ? <span className="ibx-count" aria-label={`${r.unread} unread`}>{r.unread}</span> : <span />}
+                <span className="ibx-tags">
+                  <StageChip name={r.stage_name} outcome={r.stage_outcome} position={r.stage_position} />
+                  {r.owner_name ? <span className="chip plain">{r.owner_name.split(" ")[0]}</span> : null}
+                </span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </aside>
   );
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: New inbox look and text size
+
+- Inbox uses the whole screen: conversation list, chat, and a lead panel (stage you can change in place, owner, phone, details, recent timeline, link to the full lead). The panel can be hidden (remembered per device); on smaller laptops it opens as a sheet; phones show the list or the chat with a back button.
+- Chat looks like a chat: bubbles with tails, time, sender and ticks inside, day dividers (Today, Yesterday, weekday), a soft dotted background in each theme, coloured initials for every contact, bold unread rows with counts, coloured stage chips, and a composer that grows as you type with a round send button.
+- Text size: Small, Regular or Large in My profile (with the theme), per person and device; the inbox and the app's buttons, menus and forms follow it.
+
 ## Unreleased: WhatsApp usernames and Graph API v27.0
 
 - WhatsApp usernames (migration 0013): people who hide their number behind a username are identified by Meta's business-scoped user ID. They still become leads (country from the ID) and conversations; the inbox, lead list and lead page show @username; search finds it; replies go to the user ID as Meta's `recipient` when no phone is known (the phone stays preferred when we have it).
