@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: Settings as a list of sections
+
+- Settings shows Brand and Pipelines as closed sections with a one-line summary; picking one opens it in full and closes the other. After saving (or adding a pipeline) that section stays open; ?open=brand or ?open=pipelines opens one directly. More sections slot in the same way.
+
 ## Unreleased: Full white label on partner addresses
 
 - On a partner's own address nothing says Rakancode: no "New here? Start free" on sign-in; the sign-up page says accounts are by invitation and refuses to create a workspace; the join page no longer mentions a Rakancode password; a partner without its own image gets a blank tab icon, never Rakancode's.

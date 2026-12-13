@@ -26,8 +26,7 @@ export function BrandForm({ action, initial, phone, canEdit }: {
   const nameVar = { ["--brand-name" as string]: nameColor || "var(--text)" };
   const p = accentPalette(colour);
   return (
-    <form action={action} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Brand</h2>
+    <form action={action} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>Your team sees your name, logo and colour everywhere in the CRM.</p>
       <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
         <label className="field">Brand name<input name="name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} /></label>
