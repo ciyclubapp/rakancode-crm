@@ -26,11 +26,12 @@ function setCookie(name: string, value: string) {
 export function Shell(props: {
   children: ReactNode; brandName: string; brands: { id: string; name: string }[]; brandId: string;
   menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
-  theme: "light" | "warm" | "dark"; collapsed: boolean;
+  theme: "light" | "warm" | "dark"; collapsed: boolean; isMaster?: boolean;
 }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(props.collapsed);
-  const items = ITEMS.filter((i) => props.menus[i.key]);
+  const items: { key: string; href: string; label: string; d: string }[] = ITEMS.filter((i) => props.menus[i.key]);
+  if (props.isMaster) items.push({ key: "platform", href: "/platform", label: "Platform", d: "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" });
 
   const toggleMenu = () => { const c = !collapsed; setCollapsed(c); setCookie("rc_menu", c ? "collapsed" : "open"); };
   const pickBrand = (id: string) => { setCookie("rc_brand", id); location.reload(); };

@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased: Team and roles
+## Unreleased: Master Admin console
+
+- /platform, for the Master Admin only (everyone else gets "not found"; a Platform link appears only for them): all brands with owner, package, status, people and leads; a brand page to change package or status (reason required, logged privately, and shown in the brand's own history as "platform"); read-only support visits with a reason; the private visit log; the packages and their limits.
+- Status is enforced: Closed hides the brand from its people and stops its form links; Read-only lets people look but refuses every change with a clear message, while new leads keep arriving.
+- Moving a brand to a smaller package reports the limits it is now over; it keeps working but can't add more.
+
+## Team and roles
 
 - Seven standard roles; renaming (Business+), custom roles from a permission checklist (Network+), branch and country limits by package (migration 0010).
 - Team page: people with roles, limits, mobile, open leads and availability; invite by full name, email, mobile with country code and roles, plus optional prices, end date and staff ID. The invitation link is shown once with a "Send by WhatsApp" button; new link or cancel for open invitations.

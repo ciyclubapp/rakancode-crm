@@ -9,3 +9,4 @@ export * from "./leads";
 export * from "./formMapping";
 export * from "./leadQueries";
 export * from "./team";
+export * from "./platform";

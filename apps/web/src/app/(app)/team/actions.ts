@@ -9,7 +9,7 @@ import {
   TeamError, LimitReached, type RoleGrant, type Tx,
 } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, type AppContext } from "@/lib/context";
+import { requireWritableContext as requireContext, ReadOnlyBrand, type AppContext } from "@/lib/context";
 
 export interface InviteResult { ok: boolean; message?: string; url?: string; whatsapp?: string; name?: string }
 
@@ -26,7 +26,7 @@ async function base(): Promise<string> {
 }
 
 function messageOf(e: unknown): string {
-  if (e instanceof TeamError) return e.message;
+  if (e instanceof TeamError || e instanceof ReadOnlyBrand) return e.message;
   if (e instanceof LimitReached) return `Your package allows ${e.max} people (open invitations count). Upgrade to add more.`;
   throw e;
 }

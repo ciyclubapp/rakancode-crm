@@ -3,11 +3,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, allowed } from "@/lib/context";
+import { requireContext, requireWritableContext, allowed } from "@/lib/context";
 
 async function addPipelineAction(form: FormData) {
   "use server";
-  const c = await requireContext();
+  const c = await requireWritableContext();
   if (!allowed(c, "pipelines.manage")) redirect("/settings?error=" + encodeURIComponent("Only the brand owner or a director can add pipelines."));
   const template = String(form.get("template") ?? "");
   let error: string | null = null;

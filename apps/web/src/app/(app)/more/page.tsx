@@ -12,6 +12,7 @@ const LABELS: Record<string, [string, string]> = {
 export default async function More() {
   const c = await requireContext();
   const items = Object.entries(LABELS).filter(([k]) => c.menus[k as keyof typeof c.menus]);
+  if (c.isMaster) items.push(["platform", ["/platform", "Platform console"]]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
       <h1 style={{ fontSize: 22, margin: 0 }}>More</h1>

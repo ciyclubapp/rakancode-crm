@@ -222,7 +222,8 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
     "SELECT id, pipeline_id, country_code, unit_id, owner_role, active FROM lead_sources WHERE brand_id = $1 AND id = $2", [brandId, input.sourceId]))[0];
   if (!src || !src.active) throw new IntakeRejected("Unknown or closed lead source");
 
-  const brand = (await tx.query<{ head_country: string | null }>("SELECT head_country FROM brands WHERE id = $1", [brandId]))[0];
+  const brand = (await tx.query<{ head_country: string | null; status: string }>("SELECT head_country, status FROM brands WHERE id = $1", [brandId]))[0];
+  if (!brand || brand.status === "closed") throw new IntakeRejected("This account is closed");
   const wanted = input.countryCode?.trim().toUpperCase() || src.country_code || brand?.head_country || "";
   const country = (await tx.query<{ code: string; calling_code: string }>(
     "SELECT code, calling_code FROM countries WHERE brand_id = $1 AND code = $2 AND status <> 'closed'", [brandId, wanted]))[0]

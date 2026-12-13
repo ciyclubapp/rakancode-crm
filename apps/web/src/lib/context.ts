@@ -5,7 +5,7 @@ import { withBrand, loadAccess, brandPackage, effectiveMenus, visibleCountries, 
 import { auth } from "./auth";
 import { database } from "./db";
 
-export interface BrandSummary { id: string; name: string; slug: string }
+export interface BrandSummary { id: string; name: string; slug: string; status: string }
 export interface AppContext {
   user: { id: string; name: string; email: string };
   brands: BrandSummary[];
@@ -23,6 +23,10 @@ export interface AppContext {
   displayName: string;
   photo: string | null;
   theme: "light" | "warm" | "dark";
+  /** The platform owner set this brand to read-only: people can look but not change anything. */
+  readOnly: boolean;
+  /** Signed in as the platform's Master Admin. */
+  isMaster: boolean;
   menuCollapsed: boolean;
 }
 
@@ -38,7 +42,7 @@ export async function requireContext(): Promise<AppContext> {
   const jar = await cookies();
 
   const brands = await withBrand(db, { userId: user.id }, (tx) =>
-    tx.query<BrandSummary>("SELECT id, name, slug FROM brands ORDER BY name"));
+    tx.query<BrandSummary>("SELECT id, name, slug, status FROM brands WHERE status <> 'closed' ORDER BY name"));
   if (!brands.length) {
     // Someone removed from every team sees that, not the "name your workspace" step of a new sign-up.
     const past = await withBrand(db, { userId: user.id }, (tx) => tx.query("SELECT 1 FROM memberships WHERE user_id = $1 LIMIT 1", [user.id]));
@@ -61,6 +65,8 @@ export async function requireContext(): Promise<AppContext> {
       countries: visibleCountries(access, all),
       allCountries: all, access, packageFeatures: pkg.features,
       displayName: me?.full_name || user.name, photo: me?.photo ?? null,
+      readOnly: chosen.status === "read_only",
+      isMaster: (await tx.query<{ ok: boolean }>("SELECT platform_role = 'master' AS ok FROM users WHERE id = $1", [user.id]))[0]?.ok ?? false,
       theme: theme === "warm" || theme === "dark" ? theme : "light",
       menuCollapsed: jar.get("rc_menu")?.value === "collapsed",
     };
@@ -70,4 +76,20 @@ export async function requireContext(): Promise<AppContext> {
 /** May this person do `permission` (optionally for a country, branch or pipeline)? */
 export function allowed(c: AppContext, permission: string, target?: { country?: string; unit?: string; pipeline?: string }): boolean {
   return can(c.access, permission, target);
+}
+
+export class ReadOnlyBrand extends Error {
+  constructor() { super("This account is read-only for now. Please contact your account owner."); }
+}
+
+/** Every action that changes something calls this first. */
+export function assertWritable(c: AppContext): void {
+  if (c.readOnly) throw new ReadOnlyBrand();
+}
+
+/** For actions that change something: the context, refused for read-only brands. */
+export async function requireWritableContext(): Promise<AppContext> {
+  const c = await requireContext();
+  assertWritable(c);
+  return c;
 }

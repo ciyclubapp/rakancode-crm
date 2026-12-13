@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withBrand, addSource, newSourceLink, fieldKey } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, allowed } from "@/lib/context";
+import { requireWritableContext as requireContext, allowed, ReadOnlyBrand } from "@/lib/context";
 
 export interface LinkResult { ok: boolean; url?: string; message?: string }
 
@@ -14,7 +14,8 @@ async function base(): Promise<string> {
 }
 
 export async function addSourceAction(_prev: LinkResult | null, form: FormData): Promise<LinkResult> {
-  const c = await requireContext();
+  const c = await requireContext().catch((e) => { if (e instanceof ReadOnlyBrand) return null; throw e; });
+  if (!c) return { ok: false, message: new ReadOnlyBrand().message };
   if (!allowed(c, "sources.manage")) return { ok: false, message: "You can't manage lead sources." };
   const name = String(form.get("name") ?? "").trim();
   const pipelineKey = String(form.get("pipeline") ?? "");
@@ -36,7 +37,8 @@ export async function addSourceAction(_prev: LinkResult | null, form: FormData):
 }
 
 export async function newLinkAction(sourceId: string): Promise<LinkResult> {
-  const c = await requireContext();
+  const c = await requireContext().catch((e) => { if (e instanceof ReadOnlyBrand) return null; throw e; });
+  if (!c) return { ok: false, message: new ReadOnlyBrand().message };
   if (!allowed(c, "sources.manage")) return { ok: false, message: "You can't manage lead sources." };
   const token = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id },
     (tx) => newSourceLink(tx, c.brand.id, sourceId, { type: "user", id: c.user.id }));

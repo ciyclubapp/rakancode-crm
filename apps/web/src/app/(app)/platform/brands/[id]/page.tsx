@@ -1,0 +1,31 @@
+import { notFound } from "next/navigation";
+import { listBrands, listPackages } from "@rakancode/core";
+import { database } from "@/lib/db";
+import { requireMaster } from "@/lib/master";
+import { PackageForm, StatusForm, SupportVisit } from "./BrandForms";
+
+function summary(limits: Record<string, number | string | null>): string {
+  const n = (k: string, word: string) => (limits[k] === null || limits[k] === undefined ? `unlimited ${word}` : `${limits[k]} ${word}`);
+  return [n("users", "people"), n("pipelines", "pipelines"), n("branches", "branches"), n("countries", "countries")].join(" · ");
+}
+
+export default async function PlatformBrand({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const c = await requireMaster();
+  const db = database();
+  const [brands, packages] = await Promise.all([listBrands(db, c.user.id), listPackages(db, c.user.id)]);
+  const b = brands.find((x) => x.id === id);
+  if (!b) notFound();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820 }}>
+      <a href="/platform" className="muted" style={{ textDecoration: "none" }}>← All brands</a>
+      <div>
+        <h1 style={{ margin: 0, fontSize: 22 }}>{b.name}</h1>
+        <p className="muted" style={{ margin: "4px 0 0" }}>{b.package_name} · owner {b.owner_name ?? "none"} ({b.owner_email ?? "—"}) · {b.countries.join(", ")} · since {new Date(b.created_at).toLocaleDateString("en-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short", year: "numeric" })}</p>
+      </div>
+      <PackageForm brandId={b.id} current={b.package_id} packages={packages.map((p) => ({ id: p.id, name: p.name, summary: summary(p.limits) }))} />
+      <StatusForm brandId={b.id} current={b.status} />
+      <SupportVisit brandId={b.id} brandName={b.name} />
+    </div>
+  );
+}

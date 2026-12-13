@@ -56,3 +56,18 @@ export async function withPlatform<T>(db: Database, visit: PlatformVisit, fn: (t
     return fn(tx);
   });
 }
+
+/**
+ * The Master Admin's own pages (the brand directory, packages, the visit log): platform-wide and
+ * read-only. Shows facts about brands (name, package, counts), never a brand's leads or people;
+ * those need withPlatform, which asks for a reason and logs the visit.
+ */
+export async function withMaster<T>(db: Database, masterId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.platform', 'master', true), set_config('app.brand_id', '', true), set_config('app.user_id', $1, true)", [masterId]);
+    const master = await tx.query<{ ok: boolean }>("SELECT platform_role = 'master' AS ok FROM users WHERE id = $1", [masterId]);
+    if (!master[0]?.ok) throw new Error("Only the Master Admin can open the platform console");
+    await tx.query("SET TRANSACTION READ ONLY");
+    return fn(tx);
+  });
+}

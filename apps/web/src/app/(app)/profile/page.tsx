@@ -3,14 +3,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withBrand, listTeam, updateMember, TeamError } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext } from "@/lib/context";
+import { requireContext, requireWritableContext } from "@/lib/context";
 import { PhoneInput, splitPhone } from "@/components/PhoneInput";
 import { PhotoInput } from "@/components/PhotoInput";
 import { LANGUAGES } from "@/lib/languages";
 
 async function saveProfile(form: FormData) {
   "use server";
-  const c = await requireContext();
+  const c = await requireWritableContext();
   let error = "";
   try {
     await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => updateMember(tx, c.brand.id, c.access.membershipId, {

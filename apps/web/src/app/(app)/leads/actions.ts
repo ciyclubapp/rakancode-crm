@@ -8,7 +8,7 @@ import {
   flattenForm, mapForm, fieldKey, type Tx,
 } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, allowed, type AppContext } from "@/lib/context";
+import { requireWritableContext as requireContext, allowed, ReadOnlyBrand, type AppContext } from "@/lib/context";
 import { parseCsv } from "@/lib/csv";
 
 export interface ActionResult { ok: boolean; message?: string }
@@ -27,7 +27,7 @@ async function editableLead(tx: Tx, c: AppContext, leadId: string) {
 }
 
 export async function moveStageAction(leadId: string, stageKey: string): Promise<ActionResult> {
-  return scoped(async (tx, c) => {
+  return readOnlyAsMessage(() => scoped(async (tx, c) => {
     if (!(await editableLead(tx, c, leadId))) return { ok: false, message: "You can't change this lead." };
     try {
       await moveStage(tx, c.brand.id, leadId, stageKey, { type: "user", id: c.user.id });
@@ -37,19 +37,23 @@ export async function moveStageAction(leadId: string, stageKey: string): Promise
     }
     revalidatePath(`/leads/${leadId}`);
     return { ok: true };
-  });
+  }));
+}
+
+async function readOnlyAsMessage<T extends { ok: boolean; message?: string }>(fn: () => Promise<T>): Promise<T | ActionResult> {
+  try { return await fn(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
 }
 
 export async function addNoteAction(leadId: string, form: FormData): Promise<void> {
   await scoped(async (tx, c) => {
     if (!(await editableLead(tx, c, leadId))) return;
     await addNote(tx, c.brand.id, leadId, String(form.get("note") ?? ""), { type: "user", id: c.user.id });
-  });
+  }).catch((e) => { if (!(e instanceof ReadOnlyBrand)) throw e; });
   revalidatePath(`/leads/${leadId}`);
 }
 
 export async function setFieldAction(leadId: string, key: string, value: string): Promise<ActionResult> {
-  return scoped(async (tx, c) => {
+  return readOnlyAsMessage(() => scoped(async (tx, c) => {
     const lead = await editableLead(tx, c, leadId);
     if (!lead) return { ok: false, message: "You can't change this lead." };
     const def = lead.field_defs.find((d) => d.key === key);
@@ -60,7 +64,7 @@ export async function setFieldAction(leadId: string, key: string, value: string)
     await setLeadField(tx, c.brand.id, leadId, key, typed, { type: "user", id: c.user.id });
     revalidatePath(`/leads/${leadId}`);
     return { ok: true };
-  });
+  }));
 }
 
 /** A brand's source for leads typed in or imported by people, made on first use. */
@@ -88,7 +92,7 @@ export async function addLeadAction(form: FormData): Promise<void> {
       if (e instanceof IntakeRejected) { error = e.message; return; }
       throw e;
     }
-  });
+  }).catch((e) => { if (e instanceof ReadOnlyBrand) error = e.message; else throw e; });
   if (error) redirect(`/leads?pipeline=${encodeURIComponent(pipelineKey)}&error=${encodeURIComponent(error)}`);
   redirect(`/leads/${leadId}`);
 }
@@ -97,7 +101,12 @@ export interface ImportResult { ok: boolean; created: number; merged: number; re
 
 const MAX_ROWS = 500;
 
-export async function importCsvAction(_prev: ImportResult | null, form: FormData): Promise<ImportResult> {
+export async function importCsvAction(prev: ImportResult | null, form: FormData): Promise<ImportResult> {
+  try { return await importCsv(prev, form); }
+  catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, created: 0, merged: 0, rejected: [], message: e.message }; throw e; }
+}
+
+async function importCsv(_prev: ImportResult | null, form: FormData): Promise<ImportResult> {
   const file = form.get("file");
   const pipelineKey = String(form.get("pipeline") ?? "");
   if (!(file instanceof File) || file.size === 0) return { ok: false, created: 0, merged: 0, rejected: [], message: "Choose a CSV file." };
