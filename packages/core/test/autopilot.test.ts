@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { makeDb, closeDbs } from "./db";
 import {
-  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot,
+  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot, setChatMika,
   type Database, type AiClient, type AiRequest, type AutopilotSend,
 } from "../src";
 
@@ -94,6 +94,38 @@ describe("Mika autopilot", () => {
     const note = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ data: { text: string } }>(
       "SELECT e.data FROM lead_events e JOIN conversations c ON c.lead_id = e.lead_id WHERE c.id = $1 AND e.kind = 'note'", [m.conversationId]));
     expect(note[0]!.data.text).toMatch(/handed this chat to the team/);
+  });
+
+  it("per chat: stop wins over the number; attend works with the number off and resumes straight away when asked", async () => {
+    const owner = await access();
+    const ok = JSON.stringify({ reply: "Sure, happy to help.", handoff: false });
+    // Stop for this lead, though the number's autopilot is on.
+    const m1 = await inbound("60111000006", "Hi");
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setChatMika(tx, owner, ["MY"], m1.conversationId, "off"));
+    expect(await runAutopilot(db, fakeAi([ok]), fakeSend(), await inbound("60111000006", "Hello?"))).toEqual({ status: "skipped", reason: "stopped for this lead" });
+
+    // Number off, chat forced on with 0 hours: Mika answers even right after the team wrote.
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setAutopilot(tx, owner, acct, false));
+    const m2 = await inbound("60111000007", "Hi");
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, async (tx) => {
+      const p = await prepareSend(tx, owner, ["MY"], m2.conversationId, { kind: "text", body: "Hi from the team" });
+      await markSent(tx, brand.brandId, p.messageId, "wamid.human7");
+    });
+    expect((await runAutopilot(db, fakeAi([ok]), fakeSend(), await inbound("60111000007", "thanks"))).status).toBe("skipped"); // number off, no chat switch
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setChatMika(tx, owner, ["MY"], m2.conversationId, "on", 0));
+    expect((await runAutopilot(db, fakeAi([ok]), fakeSend(), await inbound("60111000007", "what ages?"))).status).toBe("sent");
+
+    // Forced on with the default 3 hours: waits after the team writes.
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setChatMika(tx, owner, ["MY"], m2.conversationId, "on", 3));
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, async (tx) => {
+      const p = await prepareSend(tx, owner, ["MY"], m2.conversationId, { kind: "text", body: "Team again" });
+      await markSent(tx, brand.brandId, p.messageId, "wamid.human8");
+    });
+    expect(await runAutopilot(db, fakeAi([ok]), fakeSend(), await inbound("60111000007", "ok"))).toEqual({ status: "skipped", reason: "team active in this chat" });
+    await expect(withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setChatMika(tx, owner, ["MY"], m2.conversationId, "on", 99))).rejects.toThrow(/72 hours/);
+    const a = await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => tx.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_log WHERE entity = 'conversation' AND action = 'mika_mode'"));
+    expect(a[0]!.n).toBe(3);
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setAutopilot(tx, owner, acct, true));
   });
 
   it("stays out while a person from the team is active in the chat", async () => {

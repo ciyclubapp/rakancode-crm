@@ -1,7 +1,9 @@
 // Mika autopilot (decision 0008, "Autopilot"). Per WhatsApp number, off by default. When it is on, Mika
 // answers a lead's new message herself, as "Mika, <brand>'s virtual assistant". Safety rules, all in code:
 //   - she waits a few seconds (the caller) and answers only the latest message, once;
-//   - she stays out of a chat while a person from the team is active in it (wrote in the last 12 hours);
+//   - she stays out of a chat while a person from the team is active in it (wrote in the last 3 hours, or
+//     the chat's own wait set in the Inbox: 0 = straight away);
+//   - a chat's own switch in the Inbox (attend / stop) wins over the number's switch;
 //   - she hands a chat to the team (and stays out until a person has written) when the lead asks for
 //     prices, fees, grants or a person, complains, or asks something her instructions don't cover;
 //   - no more than 8 replies per chat in 24 hours, then she hands over;
@@ -20,9 +22,11 @@ import {
   type ChatLine, type LeadFacts, type MikaInstructions,
 } from "./mika";
 import { markSent, markFailed, ChannelError } from "./whatsapp";
+import { can } from "./access";
+import { leadScope } from "./leadQueries";
 
 const MIKA: Actor = { type: "ai", id: "mika-autopilot" };
-export const AUTOPILOT_TEAM_QUIET_HOURS = 12;
+export const AUTOPILOT_TEAM_QUIET_HOURS = 3;
 export const AUTOPILOT_MAX_PER_DAY = 8;
 
 /** Sends one text on the number; returns WhatsApp's message id. */
@@ -35,7 +39,7 @@ export type AutopilotOutcome =
 
 interface ConvRow {
   id: string; lead_id: string | null; contact_phone: string | null; contact_user_id: string | null; contact_name: string | null;
-  last_inbound_at: string | null; mika_handoff_at: string | null;
+  last_inbound_at: string | null; mika_handoff_at: string | null; mika_mode: "on" | "off" | null; mika_resume_hours: number;
   account_id: string; kind: string; status: string; link_state: string | null; phone_number_id: string | null; waba_id: string | null; mika_autopilot: boolean;
 }
 
@@ -44,12 +48,14 @@ interface Ctx { conv: ConvRow; brandName: string; tz: string; facts: LeadFacts; 
 /** Decides whether Mika should answer now; null with a reason when she shouldn't. */
 async function check(tx: Tx, brandId: string, conversationId: string, messageId: string): Promise<{ ctx: Ctx } | { skip: string }> {
   const conv = (await tx.query<ConvRow>(
-    `SELECT c.id, c.lead_id, c.contact_phone, c.contact_user_id, c.contact_name, c.last_inbound_at, c.mika_handoff_at,
+    `SELECT c.id, c.lead_id, c.contact_phone, c.contact_user_id, c.contact_name, c.last_inbound_at, c.mika_handoff_at, c.mika_mode, c.mika_resume_hours,
             a.id AS account_id, a.kind, a.status, a.link_state, a.phone_number_id, a.waba_id, a.mika_autopilot
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id
       WHERE c.brand_id = $1 AND c.id = $2`, [brandId, conversationId]))[0];
   if (!conv) return { skip: "no conversation" };
-  if (!conv.mika_autopilot) return { skip: "autopilot off" };
+  // The chat's own switch (Inbox) wins over the number's switch.
+  if (conv.mika_mode === "off") return { skip: "stopped for this lead" };
+  if (conv.mika_mode !== "on" && !conv.mika_autopilot) return { skip: "autopilot off" };
   if (conv.status !== "active") return { skip: "number paused" };
   if (conv.kind === "whatsapp_linked" && (conv.link_state !== "connected" || !conv.contact_phone)) return { skip: "number not connected" };
   if (!conv.lead_id) return { skip: "no lead" };
@@ -65,7 +71,8 @@ async function check(tx: Tx, brandId: string, conversationId: string, messageId:
   const human = (await tx.query<{ at: string | null }>(
     `SELECT max(created_at) AS at FROM messages WHERE brand_id = $1 AND conversation_id = $2 AND direction = 'out'
         AND mika_draft IS DISTINCT FROM 'autopilot' AND status <> 'failed'`, [brandId, conversationId]))[0]?.at ?? null;
-  if (human && Date.now() - new Date(human).getTime() < AUTOPILOT_TEAM_QUIET_HOURS * 3600_000) return { skip: "team active in this chat" };
+  const quiet = conv.mika_mode === "on" ? conv.mika_resume_hours : AUTOPILOT_TEAM_QUIET_HOURS;
+  if (human && Date.now() - new Date(human).getTime() < quiet * 3600_000) return { skip: "team active in this chat" };
   if (conv.mika_handoff_at && (!human || new Date(human) < new Date(conv.mika_handoff_at))) return { skip: "handed over to the team" };
 
   await assertMikaAllowed(tx, brandId, "autopilot");
@@ -211,4 +218,31 @@ export async function setAutopilot(tx: Tx, access: AccessContext, accountId: str
   await tx.query("UPDATE channel_accounts SET mika_autopilot = $3, mika_autopilot_at = now(), mika_autopilot_by = $4 WHERE brand_id = $1 AND id = $2",
     [access.brandId, accountId, on, access.userId]);
   await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "channel_account", entityId: accountId, action: on ? "autopilot_on" : "autopilot_off", field: "mika_autopilot", oldValue: !on, newValue: on });
+}
+
+export type ChatMikaMode = "auto" | "on" | "off";
+
+/**
+ * The Inbox switch for one chat: "auto" follows the number's switch, "on" makes Mika attend this chat
+ * (waiting resumeHours after the team writes; 0 = straight away), "off" stops Mika for this lead.
+ * For people who may write in the chat; audited.
+ */
+export async function setChatMika(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string, mode: ChatMikaMode, resumeHours = 3): Promise<void> {
+  const scope = leadScope(access, allCountries, 3);
+  const c = (await tx.query<{ lead_id: string; country_code: string; pipeline_id: string; mika_mode: string | null; mika_resume_hours: number }>(
+    `SELECT c.lead_id, l.country_code, l.pipeline_id, c.mika_mode, c.mika_resume_hours FROM conversations c JOIN leads l ON l.id = c.lead_id
+      WHERE c.brand_id = $1 AND c.id = $2 AND ${scope.sql}`, [access.brandId, conversationId, ...scope.params]))[0];
+  if (!c) throw new ChannelError("Conversation not found.");
+  if (!can(access, "messages.send", { country: c.country_code, pipeline: c.pipeline_id })) throw new ChannelError("You can't change Mika for this chat.");
+  if (!Number.isInteger(resumeHours) || resumeHours < 0 || resumeHours > 72) throw new ChannelError("Choose between straight away and 72 hours.");
+  if (mode === "on") await assertMikaAllowed(tx, access.brandId, "autopilot");
+  const dbMode = mode === "auto" ? null : mode;
+  await tx.query(
+    `UPDATE conversations SET mika_mode = $3, mika_resume_hours = $4, mika_mode_by = $5, mika_mode_at = now(),
+            mika_handoff_at = CASE WHEN $3 = 'on' THEN NULL ELSE mika_handoff_at END
+      WHERE brand_id = $1 AND id = $2`, [access.brandId, conversationId, dbMode, mode === "on" ? resumeHours : c.mika_resume_hours, access.userId]);
+  await audit(tx, access.brandId, { type: "user", id: access.userId }, {
+    entity: "conversation", entityId: conversationId, action: "mika_mode", field: "mika_mode",
+    oldValue: { mode: c.mika_mode ?? "auto", resume_hours: c.mika_resume_hours }, newValue: { mode, resume_hours: mode === "on" ? resumeHours : c.mika_resume_hours },
+  });
 }

@@ -10,7 +10,7 @@ export function AutopilotSwitch({ accountId, on, canChange }: { accountId: strin
   const [pending, start] = useTransition();
   function toggle() {
     const next = !value;
-    if (next && !confirm("Switch on Mika autopilot for this number?\n\nMika will answer new WhatsApp messages herself, as the virtual assistant. She never gives prices or grants, steps back when someone from the team writes in a chat, and hands chats to the team when a lead needs a person.")) return;
+    if (next && !confirm("Switch on Mika autopilot for this number?\n\nMika will answer new WhatsApp messages herself, as the virtual assistant. She never gives prices or grants, steps back for 3 hours when someone from the team writes in a chat (each chat can be changed in the Inbox), and hands chats to the team when a lead needs a person.")) return;
     setMsg(null);
     start(async () => {
       const r = await setAutopilotAction(accountId, next);

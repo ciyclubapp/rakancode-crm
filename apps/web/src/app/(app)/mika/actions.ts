@@ -2,7 +2,7 @@
 // Mika's actions: draft a reply, read a lead again, answer a question, save instructions, brief on/off.
 // The AI model is called outside any database transaction (inside the core functions).
 import { revalidatePath } from "next/cache";
-import { withBrand, mikaDraft, refreshLeadInsight, askMikaInsights, saveMikaInstructions, MikaUnavailable, type InsightAskResult } from "@rakancode/core";
+import { withBrand, mikaDraft, refreshLeadInsight, askMikaInsights, saveMikaInstructions, setChatMika, ChannelError, MikaUnavailable, type InsightAskResult } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, requireWritableContext, ReadOnlyBrand, allowed } from "@/lib/context";
 import { mikaAi, MIKA_NOT_READY } from "@/lib/ai";
@@ -54,4 +54,20 @@ export async function saveInstructionsAction(_prev: { ok?: boolean; message?: st
   }
   revalidatePath("/settings");
   return { ok: true, message: "Saved" };
+}
+
+/** The Inbox switch for one chat: follow the number, attend (after X hours; 0 = straight away), or stop. */
+export async function setChatMikaAction(conversationId: string, mode: "auto" | "on" | "off", resumeHours: number): Promise<{ ok: boolean; message?: string }> {
+  let c;
+  try { c = await requireWritableContext(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
+  if (!/^[0-9a-f-]{36}$/.test(conversationId) || !["auto", "on", "off"].includes(mode)) return { ok: false, message: "Choose an option." };
+  if (mode === "on" && !mikaAi()) return { ok: false, message: MIKA_NOT_READY };
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => setChatMika(tx, c.access, c.allCountries, conversationId, mode, Math.round(Number(resumeHours))));
+  } catch (e) {
+    if (e instanceof ChannelError || e instanceof MikaUnavailable) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath(`/inbox/${conversationId}`);
+  return { ok: true };
 }

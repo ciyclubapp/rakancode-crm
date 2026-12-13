@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { withBrand, listConversations, openConversation, listNumbers, getLead, getLeadInsight, type MetaTemplate } from "@rakancode/core";
 import { MikaLeadCard } from "@/components/MikaLeadCard";
+import { MikaChatSwitch } from "@/components/MikaChatSwitch";
 import { mikaStatus } from "@/lib/ai";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
@@ -71,9 +72,9 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
             <h1 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</h1>
             <div className="ibx-sub" style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
               <span>{handle}{linked ? <span className="chip plain" title="This number is linked by QR (unofficial method)" style={{ marginLeft: 6 }}>Linked by QR</span> : null}{linked && number?.link_state !== "connected" ? <span className="chip warn" style={{ marginLeft: 6 }}>Not connected</span> : null}
-                {autopilot.autopilot ? (autopilot.handoff_at
+                {(autopilot.mode === "on" || (autopilot.mode === null && autopilot.autopilot)) ? (autopilot.handoff_at
                   ? <span className="chip warn" title={autopilot.handoff_reason ?? ""} style={{ marginLeft: 6 }}>Mika handed over: reply to the lead</span>
-                  : <span className="chip new" title="Mika answers new messages here. She steps back for 12 hours after anyone from the team writes." style={{ marginLeft: 6 }}>Mika autopilot</span>) : null}</span>
+                  : <span className="chip new" style={{ marginLeft: 6 }}>Mika autopilot</span>) : null}</span>
               <StageChip name={conv.stage_name} outcome={conv.stage_outcome} position={conv.stage_position} />
             </div>
           </div>
@@ -100,6 +101,12 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
             )];
           })}
         </Wall>
+        {mika.replies && conv.lead_id ? (
+          <div style={{ padding: "6px 12px", borderTop: "1px solid var(--line)" }}>
+            <MikaChatSwitch conversationId={conv.id} mode={autopilot.mode} resumeHours={autopilot.resume_hours} numberOn={autopilot.autopilot}
+              handoff={autopilot.handoff_at ? autopilot.handoff_reason ?? "" : null} canChange={maySend} />
+          </div>
+        ) : null}
         {maySend ? (
           <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={linked ? !!gateway : !!api} mika={mika.replies} mikaReady={mika.ready} linked={linked} />
         ) : (

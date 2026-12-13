@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Mika per chat
+
+- Inbox: a Mika switch per chat (follow the number, attend with a wait of 0 to 72 hours, or stop). The default wait after the team writes is now 3 hours (migration 0027).
+
 ## 14 Dec 2026: Mika autopilot
 
 - A per-number switch lets Mika answer WhatsApp leads herself, with hand-over to the team, the money and grant guard, and a daily cap per chat (migration 0026).

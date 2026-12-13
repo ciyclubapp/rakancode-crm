@@ -253,10 +253,10 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
   if (conv.unread) await tx.query("UPDATE conversations SET unread = 0 WHERE brand_id = $1 AND id = $2", [access.brandId, conversationId]);
   // A number linked by QR has no 24-hour window and no templates: it writes like a phone.
   const linked = conv.number_kind === "whatsapp_linked";
-  const mika = (await tx.query<{ autopilot: boolean; handoff_at: string | null; handoff_reason: string | null }>(
-    `SELECT a.mika_autopilot AS autopilot, c.mika_handoff_at AS handoff_at, c.mika_handoff_reason AS handoff_reason
+  const mika = (await tx.query<{ autopilot: boolean; handoff_at: string | null; handoff_reason: string | null; mode: "on" | "off" | null; resume_hours: number }>(
+    `SELECT a.mika_autopilot AS autopilot, c.mika_handoff_at AS handoff_at, c.mika_handoff_reason AS handoff_reason, c.mika_mode AS mode, c.mika_resume_hours AS resume_hours
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id WHERE c.brand_id = $1 AND c.id = $2`, [access.brandId, conversationId]))[0]
-    ?? { autopilot: false, handoff_at: null, handoff_reason: null };
+    ?? { autopilot: false, handoff_at: null, handoff_reason: null, mode: null, resume_hours: 3 };
   return { conversation: conv, messages, windowOpen: linked || windowOpen(conv.last_inbound_at), linked, mika };
 }
 
