@@ -24,7 +24,9 @@ function setCookie(name: string, value: string) {
 }
 
 export function Shell(props: {
-  children: ReactNode; brandName: string; brandLogo?: string | null; brands: { id: string; name: string }[]; brandId: string;
+  children: ReactNode; brandName: string; brandLogo?: string | null;
+  /** Starter shows "Powered by Rakancode"; packages with own branding (Business and up) don't. */
+  showCredit?: boolean; brands: { id: string; name: string }[]; brandId: string;
   menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
   theme: "light" | "warm" | "dark"; collapsed: boolean; isMaster?: boolean;
 }) {
@@ -75,7 +77,7 @@ export function Shell(props: {
             </button>
           </form>
           <button className="btn" onClick={toggleMenu} aria-label={collapsed ? "Open menu" : "Collapse menu"}>{collapsed ? "›" : "‹ Collapse menu"}</button>
-          {collapsed ? null : <span className="muted" style={{ fontSize: "0.72rem", textAlign: "center" }}>Powered by Rakancode</span>}
+          {collapsed || !props.showCredit ? null : <span className="muted" style={{ fontSize: "0.72rem", textAlign: "center" }}>Powered by Rakancode</span>}
         </div>
       </nav>
       <main className="content">{props.children}</main>

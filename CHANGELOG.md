@@ -3,7 +3,7 @@
 ## Unreleased: Brand settings (white label)
 
 - Settings → Brand: brand name, logo (PNG/JPEG/WebP, shrunk to 256 px in the browser; SVG refused because it can carry script), brand colour (8 presets or any colour), website, contact email and number, with a live preview. Needs "Brand settings" permission (owners always); every change is audited (migration 0014).
-- The menu now shows the brand's own logo and name once (the separate "Rakancode" name is gone); "Powered by Rakancode" sits quietly at the bottom. The brand colour paints buttons, chat bubbles, links, the selected menu item and Mika's Desk in every theme, with readable text on it worked out automatically. The browser tab shows the brand name.
+- The menu now shows the brand's own logo and name once (the separate "Rakancode" name is gone); "Powered by Rakancode" sits quietly at the bottom on Starter only (Business, Network and Global include own branding, so no credit). The brand colour paints buttons, chat bubbles, links, the selected menu item and Mika's Desk in every theme, with readable text on it worked out automatically. The browser tab shows the brand name.
 
 ## Unreleased: New inbox look and text size
 
