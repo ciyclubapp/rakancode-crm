@@ -2,10 +2,11 @@
 import type { Database, Tx } from "./db";
 import { withBrand } from "./db";
 import { audit } from "./audit";
-import { addPipeline } from "./leads";
+import { addPipeline, normalisePhone } from "./leads";
 
 export interface NewBrand {
-  owner: { id?: string; email: string; name: string };
+  /** mobile: as typed; saved as digits with the head country's calling code unless it has its own. */
+  owner: { id?: string; email: string; name: string; mobile?: string | null };
   brand: { name: string; slug: string; packageId?: string; headCountry: { code: string; name: string; callingCode: string; languages?: string[] } };
 }
 
@@ -36,8 +37,11 @@ export async function createBrand(db: Database, input: NewBrand): Promise<Create
       [brandId, c.code, c.name, c.callingCode, c.languages ?? ["en"]]);
     const hq = await tx.query<{ id: string }>(
       "INSERT INTO units (brand_id, country_code, type, name) VALUES ($1, $2, 'hq', $3) RETURNING id", [brandId, c.code, `${input.brand.name.trim()} HQ`]);
+    const mobile = input.owner.mobile ? normalisePhone(input.owner.mobile, c.callingCode) : null;
+    if (input.owner.mobile && !mobile) throw new Error("Please enter a valid mobile number");
     const mem = await tx.query<{ id: string }>(
-      "INSERT INTO memberships (brand_id, user_id, is_owner, home_country) VALUES ($1, $2, true, $3) RETURNING id", [brandId, ownerId, c.code]);
+      "INSERT INTO memberships (brand_id, user_id, is_owner, home_country, full_name, mobile, can_see_prices) VALUES ($1, $2, true, $3, $4, $5, true) RETURNING id",
+      [brandId, ownerId, c.code, input.owner.name.trim(), mobile]);
     await tx.query("INSERT INTO role_assignments (brand_id, membership_id, role_id, scope_type, created_by) VALUES ($1, $2, 'owner', 'brand', $3)",
       [brandId, mem[0]!.id, ownerId]);
     await audit(tx, brandId, { type: "user", id: ownerId }, { entity: "brands", entityId: brandId, action: "create", newValue: { name: input.brand.name, slug, package: input.brand.packageId ?? "starter" } });

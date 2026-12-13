@@ -1,0 +1,58 @@
+// My profile: name, mobile, photo, language, and whether I'm taking new leads.
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { withBrand, listTeam, updateMember, TeamError } from "@rakancode/core";
+import { database } from "@/lib/db";
+import { requireContext } from "@/lib/context";
+import { PhoneInput, splitPhone } from "@/components/PhoneInput";
+import { PhotoInput } from "@/components/PhotoInput";
+import { LANGUAGES } from "@/lib/languages";
+
+async function saveProfile(form: FormData) {
+  "use server";
+  const c = await requireContext();
+  let error = "";
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => updateMember(tx, c.brand.id, c.access.membershipId, {
+      fullName: String(form.get("full_name") ?? ""), mobile: String(form.get("mobile") ?? ""), mobileCallingCode: String(form.get("mobile_code") ?? "60"),
+      language: String(form.get("language") ?? "") || null, photo: String(form.get("photo") ?? "") || null,
+      availableForLeads: form.get("available_for_leads") === "on",
+    }, c.access));
+  } catch (e) {
+    if (!(e instanceof TeamError)) throw e;
+    error = e.message;
+  }
+  revalidatePath("/", "layout");
+  redirect(error ? `/profile?error=${encodeURIComponent(error)}` : "/profile?saved=1");
+}
+
+export default async function Profile({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  const q = await searchParams;
+  const c = await requireContext();
+  const me = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => (await listTeam(tx, c.brand.id)).find((m) => m.membership_id === c.access.membershipId)!);
+  const phone = splitPhone(me.mobile);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 560 }}>
+      <h1 style={{ margin: 0, fontSize: 22 }}>My profile</h1>
+      <p className="muted" style={{ margin: 0 }}>{me.email} · {me.is_owner ? "Owner" : me.roles.map((r) => r.name + (r.scope_name ? ` (${r.scope_name})` : "")).join(", ")}</p>
+      {q.saved ? <p role="status" style={{ margin: 0 }}>Saved.</p> : null}
+      {q.error ? <p className="error" role="alert" style={{ margin: 0 }}>{q.error}</p> : null}
+      <form action={saveProfile} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <label className="field">Full name<input name="full_name" defaultValue={me.full_name ?? ""} required /></label>
+        <PhoneInput name="mobile" label="Mobile number" defaultCode={phone.code} defaultNumber={phone.number} />
+        <PhotoInput name="photo" initial={me.photo} />
+        <label className="field">Language
+          <select name="language" defaultValue={me.language ?? ""}>
+            <option value="">Brand default</option>
+            {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+          <span className="muted" style={{ fontSize: 13 }}>Screens are in English for now; your choice is kept for when other languages arrive.</span>
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 32 }}>
+          <input type="checkbox" name="available_for_leads" defaultChecked={me.available_for_leads} /> Available for new leads (switch off during leave)
+        </label>
+        <button className="btn primary" type="submit">Save</button>
+      </form>
+    </div>
+  );
+}

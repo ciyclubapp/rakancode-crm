@@ -9,7 +9,6 @@ const COMING: Record<string, [string, string]> = {
   newsroom: ["Mika's newsroom", "Verified news and reels Mika may share, each with its proof link. Arrives with Mika (phase 4)."],
   sequences: ["Follow-ups", "Automatic follow-up messages. Arrives with messaging (phase 3)."],
   reports: ["Reports", "Leads by source, stage and person. Arrives after lead intake."],
-  team: ["Team & roles", "Invite people, give roles, set end dates. Arrives next."],
 };
 
 export default async function Coming({ params }: { params: Promise<{ section: string }> }) {

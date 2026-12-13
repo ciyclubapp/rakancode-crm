@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const c = await requireContext();
   return (
     <Shell brandName={c.brand.name} brandId={c.brand.id} brands={c.brands} menus={c.menus}
-      userName={c.user.name} staffId={c.staffId} theme={c.theme} collapsed={c.menuCollapsed}>
+      userName={c.displayName} photo={c.photo} staffId={c.staffId} theme={c.theme} collapsed={c.menuCollapsed}>
       {children}
     </Shell>
   );

@@ -4,6 +4,7 @@ import { createBrand } from "@rakancode/core";
 import { auth } from "@/lib/auth";
 import { database } from "@/lib/db";
 import { COUNTRIES } from "@/lib/countries";
+import { PhoneInput } from "@/components/PhoneInput";
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "brand";
@@ -31,8 +32,11 @@ async function signUp(form: FormData) {
       redirect("/sign-up?error=account");
     }
   }
+  const mobileCode = String(form.get("mobile_code") ?? country.callingCode);
+  const mobileRaw = String(form.get("mobile") ?? "").trim();
+  const mobile = !mobileRaw ? null : mobileRaw.startsWith("+") ? mobileRaw : `+${mobileCode}${mobileRaw.replace(/\D/g, "").replace(/^0/, "")}`;
   await createBrand(database(), {
-    owner: { id: userId, email, name },
+    owner: { id: userId, email, name, mobile },
     brand: { name: brandName, slug: `${slugify(brandName)}-${crypto.randomUUID().slice(0, 4)}`, packageId: "starter",
       headCountry: { code: country.code, name: country.name, callingCode: country.callingCode, languages: [...country.languages] } },
   });
@@ -56,10 +60,11 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
         <p className="muted" style={{ margin: 0 }}>Starter is free forever. Upgrade any time.</p>
         {error ? <p className="error" role="alert">{ERRORS[error] ?? "Something went wrong."}</p> : null}
         {session ? <p style={{ margin: 0 }}>Signed in as <b>{session.user.email}</b>. Name your workspace to finish.</p> : <>
-          <label className="field">Your name<input name="name" autoComplete="name" required /></label>
+          <label className="field">Full name<input name="name" autoComplete="name" required /></label>
           <label className="field">Work email<input name="email" type="email" autoComplete="email" required /></label>
           <label className="field">Password (10+ characters)<input name="password" type="password" autoComplete="new-password" minLength={10} required /></label>
         </>}
+        <PhoneInput name="mobile" label="Mobile number" />
         <label className="field">Company or brand name<input name="brand" required /></label>
         <label className="field">Main country
           <select name="country" defaultValue="MY">{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>

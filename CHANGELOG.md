@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased: Phase 2 lead intake (in progress)
+## Unreleased: Team and roles
+
+- Seven standard roles; renaming (Business+), custom roles from a permission checklist (Network+), branch and country limits by package (migration 0010).
+- Team page: people with roles, limits, mobile, open leads and availability; invite by full name, email, mobile with country code and roles, plus optional prices, end date and staff ID. The invitation link is shown once with a "Send by WhatsApp" button; new link or cancel for open invitations.
+- Join page: set a password (or use an existing account), confirm mobile, add a photo and language, and join. Email must match the invitation.
+- Person page (edit roles, prices, end date, availability; remove with leads handed on), My profile, Roles page. Removed people see a clear "not part of a team" page.
+- Owner's mobile asked at sign-up. Lead routing skips people not available for leads; access ends on a person's end date.
+- Fixed: database connections were never closed after a request (found when the local database ran out of connections); they now close after 5 idle seconds.
+
+## Phase 2 lead intake
 
 - Screens: Leads (pipeline tabs, stage filters with counts, search, Mine, add by hand, CSV import up to 500 rows), lead page (call, WhatsApp, email, stage picker that enforces required fields, field editing with prices hidden from those without prices.see, notes, timeline showing repeat enquiries), Lead sources (add a website form and get its secret link once; replace a link), Settings (add pipelines from templates within the package limit). Mika's Desk shows new today, waiting for first contact and yours.
 - Who sees which leads is decided in one tested place (owner: all; view_all: their countries; view_pipeline; view_unit; otherwise their own).

@@ -206,7 +206,7 @@ async function chooseOwner(tx: Tx, brandId: string, role: string | null, country
     const r = await tx.query<{ id: string }>(
       `SELECT m.id FROM memberships m
          JOIN role_assignments a ON a.membership_id = m.id AND a.role_id = $2 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= current_date)
-        WHERE m.brand_id = $1 AND m.active
+        WHERE m.brand_id = $1 AND m.active AND m.available_for_leads AND (m.ends_on IS NULL OR m.ends_on >= current_date)
           AND (a.scope_type = 'brand' OR (a.scope_type = 'country' AND a.scope_id = $3) OR (a.scope_type = 'unit' AND a.scope_id = $4))
         ORDER BY (a.scope_type = 'unit') DESC, (a.scope_type = 'country') DESC,
                  (SELECT count(*) FROM leads l WHERE l.brand_id = $1 AND l.owner_membership_id = m.id AND l.outcome = 'open'), m.created_at
@@ -339,4 +339,20 @@ export async function setLeadField(tx: Tx, brandId: string, leadId: string, key:
   await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'field', $3, $4, $5::text::jsonb)",
     [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ key })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "update", field: `fields.${key}`, oldValue: old ?? null, newValue: value ?? null });
+}
+
+/** Hands someone's open leads to colleagues by the usual routing (used when a person leaves). */
+export async function reassignOpenLeads(tx: Tx, brandId: string, fromMembershipId: string, actor: Actor): Promise<number> {
+  const open = await tx.query<{ id: string; country_code: string; unit_id: string | null; owner_role: string | null; source_role: string | null }>(
+    `SELECT l.id, l.country_code, l.unit_id, s.owner_role, src.owner_role AS source_role
+       FROM leads l JOIN stages s ON s.id = l.stage_id LEFT JOIN lead_sources src ON src.id = l.source_id
+      WHERE l.brand_id = $1 AND l.owner_membership_id = $2 AND l.outcome = 'open' FOR UPDATE OF l`, [brandId, fromMembershipId]);
+  for (const l of open) {
+    const to = await chooseOwner(tx, brandId, l.source_role ?? l.owner_role, l.country_code, l.unit_id);
+    await tx.query("UPDATE leads SET owner_membership_id = $3, updated_at = now() WHERE brand_id = $1 AND id = $2", [brandId, l.id, to]);
+    await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'owner', $3, $4, $5::text::jsonb)",
+      [brandId, l.id, actor.type, actor.id ?? null, JSON.stringify({ from: fromMembershipId, to, reason: "left the team" })]);
+    await audit(tx, brandId, actor, { entity: "lead", entityId: l.id, action: "reassign", field: "owner_membership_id", oldValue: fromMembershipId, newValue: to });
+  }
+  return open.length;
 }

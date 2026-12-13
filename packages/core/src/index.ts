@@ -8,3 +8,4 @@ export * from "./brands";
 export * from "./leads";
 export * from "./formMapping";
 export * from "./leadQueries";
+export * from "./team";

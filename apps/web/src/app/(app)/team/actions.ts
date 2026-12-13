@@ -1,0 +1,138 @@
+"use server";
+// Team actions. The rules (who may do what, package limits) live in @rakancode/core; these only read
+// the forms and pass the person's access along.
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import {
+  withBrand, invite, revokeInvitation, newInvitationLink, setRoles, updateMember, removeMember, renameRole, saveCustomRole,
+  TeamError, LimitReached, type RoleGrant, type Tx,
+} from "@rakancode/core";
+import { database } from "@/lib/db";
+import { requireContext, type AppContext } from "@/lib/context";
+
+export interface InviteResult { ok: boolean; message?: string; url?: string; whatsapp?: string; name?: string }
+
+async function scoped<T>(fn: (tx: Tx, c: AppContext) => Promise<T>): Promise<T> {
+  const c = await requireContext();
+  return withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => fn(tx, c));
+}
+
+async function base(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = host?.startsWith("localhost") ? "http" : "https";
+  return host ? `${proto}://${host}` : "";
+}
+
+function messageOf(e: unknown): string {
+  if (e instanceof TeamError) return e.message;
+  if (e instanceof LimitReached) return `Your package allows ${e.max} people (open invitations count). Upgrade to add more.`;
+  throw e;
+}
+
+/** Roles from the form: role_<id> = on, scope_<id> = "brand" | "pipeline:<id>" | "unit:<id>" | "country:<code>". */
+function readRoles(form: FormData): RoleGrant[] {
+  const out: RoleGrant[] = [];
+  for (const [k, v] of form.entries()) {
+    if (!k.startsWith("role_") || v !== "on") continue;
+    const role = k.slice(5);
+    const scope = String(form.get(`scope_${role}`) ?? "brand");
+    const [type, id] = scope.includes(":") ? scope.split(":", 2) as [string, string] : ["brand", ""];
+    out.push({ role, scopeType: type as RoleGrant["scopeType"], scopeId: type === "brand" ? null : id });
+  }
+  return out;
+}
+
+function inviteText(brand: string, name: string, url: string) {
+  return `Hi ${name.split(" ")[0]}, you're invited to join ${brand} on Rakancode CRM. Open this link to set up your account (valid for 14 days): ${url}`;
+}
+
+export async function inviteAction(_prev: InviteResult | null, form: FormData): Promise<InviteResult> {
+  try {
+    return await scoped(async (tx, c) => {
+      const fullName = String(form.get("full_name") ?? "");
+      const { token, invitationId } = await invite(tx, c.brand.id, {
+        fullName, email: String(form.get("email") ?? ""),
+        mobile: String(form.get("mobile") ?? ""), mobileCallingCode: String(form.get("mobile_code") ?? "60"),
+        roles: readRoles(form), canSeePrices: form.get("can_see_prices") === "on",
+        endsOn: String(form.get("ends_on") ?? "") || null, staffId: String(form.get("staff_id") ?? "") || null,
+      }, c.access);
+      const url = `${await base()}/join/${token}`;
+      const mobile = (await tx.query<{ mobile: string }>("SELECT mobile FROM invitations WHERE id = $1", [invitationId]))[0]?.mobile ?? "";
+      revalidatePath("/team");
+      return { ok: true, url, name: fullName, whatsapp: `https://wa.me/${mobile}?text=${encodeURIComponent(inviteText(c.brand.name, fullName, url))}` };
+    });
+  } catch (e) {
+    return { ok: false, message: messageOf(e) };
+  }
+}
+
+export async function newLinkAction(invitationId: string): Promise<InviteResult> {
+  try {
+    return await scoped(async (tx, c) => {
+      const token = await newInvitationLink(tx, c.brand.id, invitationId, c.access);
+      const inv = (await tx.query<{ full_name: string; mobile: string }>("SELECT full_name, mobile FROM invitations WHERE id = $1", [invitationId]))[0]!;
+      const url = `${await base()}/join/${token}`;
+      revalidatePath("/team");
+      return { ok: true, url, name: inv.full_name, whatsapp: `https://wa.me/${inv.mobile}?text=${encodeURIComponent(inviteText(c.brand.name, inv.full_name, url))}` };
+    });
+  } catch (e) {
+    return { ok: false, message: messageOf(e) };
+  }
+}
+
+export async function revokeAction(invitationId: string): Promise<void> {
+  await scoped((tx, c) => revokeInvitation(tx, c.brand.id, invitationId, c.access)).catch(messageOf);
+  revalidatePath("/team");
+}
+
+export async function saveMemberAction(membershipId: string, _prev: InviteResult | null, form: FormData): Promise<InviteResult> {
+  try {
+    await scoped(async (tx, c) => {
+      const roles = readRoles(form);
+      if (form.get("edit_roles") === "1") await setRoles(tx, c.brand.id, membershipId, roles, String(form.get("ends_on") ?? "") || null, c.access);
+      await updateMember(tx, c.brand.id, membershipId, {
+        fullName: String(form.get("full_name") ?? ""), mobile: String(form.get("mobile") ?? ""), mobileCallingCode: String(form.get("mobile_code") ?? "60"),
+        availableForLeads: form.get("available_for_leads") === "on",
+        ...(form.get("prices_editable") === "1" ? { canSeePrices: form.get("can_see_prices") === "on" } : {}),
+      }, c.access);
+    });
+    revalidatePath("/team");
+    revalidatePath(`/team/${membershipId}`);
+    return { ok: true, message: "Saved." };
+  } catch (e) {
+    return { ok: false, message: messageOf(e) };
+  }
+}
+
+export async function removeMemberAction(membershipId: string): Promise<InviteResult> {
+  let moved = 0;
+  try {
+    moved = (await scoped((tx, c) => removeMember(tx, c.brand.id, membershipId, c.access))).leadsMoved;
+  } catch (e) {
+    return { ok: false, message: messageOf(e) };
+  }
+  revalidatePath("/team");
+  redirect(`/team?removed=${moved}`);
+}
+
+export async function renameRoleAction(roleId: string, form: FormData): Promise<void> {
+  let error = "";
+  await scoped((tx, c) => renameRole(tx, c.brand.id, roleId, String(form.get("label") ?? ""), c.access)).catch((e) => { error = messageOf(e); });
+  revalidatePath("/team/roles");
+  if (error) redirect(`/team/roles?error=${encodeURIComponent(error)}`);
+}
+
+export async function saveRoleAction(_prev: InviteResult | null, form: FormData): Promise<InviteResult> {
+  try {
+    await scoped((tx, c) => saveCustomRole(tx, c.brand.id, {
+      id: String(form.get("id") ?? "") || null, name: String(form.get("name") ?? ""), description: String(form.get("description") ?? ""),
+      permissions: form.getAll("permission").map(String),
+    }, c.access));
+    revalidatePath("/team/roles");
+    return { ok: true, message: "Role saved." };
+  } catch (e) {
+    return { ok: false, message: messageOf(e) };
+  }
+}

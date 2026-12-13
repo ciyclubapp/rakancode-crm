@@ -10,12 +10,20 @@ export async function brandPackage(tx: Tx, brandId: string): Promise<PackageInfo
   return r[0];
 }
 
+/** Starter 1, Business 2, Network 3, Global 4 (the package's position). */
+export async function packageLevel(tx: Tx, brandId: string): Promise<number> {
+  const r = await tx.query<{ position: number }>("SELECT p.position FROM brands b JOIN packages p ON p.id = b.package_id WHERE b.id = $1", [brandId]);
+  return r[0]?.position ?? 1;
+}
+
 export function hasFeature(p: PackageInfo, feature: string): boolean {
   return p.features.includes(feature);
 }
 
 const COUNTERS: Record<string, string> = {
-  users: "SELECT count(*)::int AS n FROM memberships WHERE brand_id = $1 AND active",
+  // People plus open invitations, so a full team can't be over-invited.
+  users: `SELECT ((SELECT count(*) FROM memberships WHERE brand_id = $1 AND active)
+               + (SELECT count(*) FROM invitations WHERE brand_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()))::int AS n`,
   branches: "SELECT count(*)::int AS n FROM units WHERE brand_id = $1 AND status <> 'closed' AND type <> 'hq'",
   countries: "SELECT count(*)::int AS n FROM countries WHERE brand_id = $1 AND status <> 'closed'",
   pipelines: "SELECT count(*)::int AS n FROM pipelines WHERE brand_id = $1 AND active",

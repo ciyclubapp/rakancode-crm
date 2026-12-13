@@ -27,6 +27,7 @@ export default async function More() {
       <div className="card">
         <div className="muted" style={{ fontSize: 13 }}>Signed in as</div>
         <div style={{ fontWeight: 600 }}>{c.user.email}</div>
+        <a className="btn" href="/profile" style={{ marginTop: 12, width: "100%" }}>My profile</a>
         <form action={signOut} style={{ marginTop: 12 }}>
           <button className="btn" type="submit" style={{ width: "100%" }}>Sign out</button>
         </form>

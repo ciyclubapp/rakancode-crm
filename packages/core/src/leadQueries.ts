@@ -62,7 +62,7 @@ export async function listLeads(tx: Tx, access: AccessContext, allCountries: str
   params.push(Math.min(Math.max(f.limit ?? 200, 1), 500));
   return tx.query<LeadRow>(
     `SELECT l.id, l.name, l.phone, l.email, l.country_code, p.key AS pipeline_key, s.key AS stage_key, s.name AS stage_name, l.outcome,
-            u.name AS owner_name, src.name AS source_name, l.last_activity_at, l.created_at
+            coalesce(m.full_name, u.name) AS owner_name, src.name AS source_name, l.last_activity_at, l.created_at
        FROM leads l
        JOIN pipelines p ON p.id = l.pipeline_id
        JOIN stages s ON s.id = l.stage_id
@@ -87,7 +87,7 @@ export async function getLead(tx: Tx, access: AccessContext, allCountries: strin
   const row = (await tx.query<LeadDetail>(
     `SELECT l.id, l.name, l.phone, l.email, l.country_code, l.fields, l.owner_membership_id, l.outcome, l.last_activity_at, l.created_at,
             p.id AS pipeline_id, p.key AS pipeline_key, p.name AS pipeline_name, s.key AS stage_key, s.name AS stage_name,
-            u.name AS owner_name, src.name AS source_name
+            coalesce(m.full_name, u.name) AS owner_name, src.name AS source_name
        FROM leads l JOIN pipelines p ON p.id = l.pipeline_id JOIN stages s ON s.id = l.stage_id
        LEFT JOIN memberships m ON m.id = l.owner_membership_id LEFT JOIN users u ON u.id = m.user_id
        LEFT JOIN lead_sources src ON src.id = l.source_id

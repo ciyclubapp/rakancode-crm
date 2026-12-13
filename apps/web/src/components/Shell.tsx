@@ -25,7 +25,7 @@ function setCookie(name: string, value: string) {
 
 export function Shell(props: {
   children: ReactNode; brandName: string; brands: { id: string; name: string }[]; brandId: string;
-  menus: Record<MenuKey, boolean>; userName: string; staffId: string | null;
+  menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
   theme: "light" | "warm" | "dark"; collapsed: boolean;
 }) {
   const path = usePathname();
@@ -59,10 +59,12 @@ export function Shell(props: {
         </div>
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
           {collapsed ? null : <ThemePicker initial={props.theme} />}
-          <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "0 6px" }}>
-            <span style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--line)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 600, flex: "none" }} aria-hidden="true">{props.userName.slice(0, 2).toUpperCase()}</span>
-            <span className="label" style={{ fontSize: 13 }}><b style={{ display: "block" }}>{props.userName}</b><span className="muted">{props.staffId ?? "No staff ID"}</span></span>
-          </div>
+          <a href="/profile" title="My profile" style={{ display: "flex", gap: 10, alignItems: "center", padding: "4px 6px", borderRadius: 8, color: "var(--text)", textDecoration: "none" }}>
+            {props.photo
+              ? <img src={props.photo} alt="" width={36} height={36} style={{ borderRadius: "50%", objectFit: "cover", flex: "none" }} />
+              : <span style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--line)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 600, flex: "none" }} aria-hidden="true">{props.userName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>}
+            <span className="label" style={{ fontSize: 13 }}><b style={{ display: "block" }}>{props.userName}</b><span className="muted">{props.staffId ?? "My profile"}</span></span>
+          </a>
           <form action={signOut}>
             <button className="btn" type="submit" title="Sign out" aria-label="Sign out" style={{ width: "100%" }}>
               {collapsed ? "⎋" : "Sign out"}

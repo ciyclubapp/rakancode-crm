@@ -8,12 +8,14 @@ export interface Grant { permissions: string[]; scope: Scope; unitCountry?: stri
 export interface AccessContext {
   brandId: string; userId: string; membershipId: string;
   isOwner: boolean; isSuperAdmin: boolean; staffId: string | null; homeCountry: string | null;
+  /** The per-person "Can see prices" tick, on top of roles. */
+  canSeePrices: boolean;
   grants: Grant[];
 }
 
 export async function loadAccess(tx: Tx, brandId: string, userId: string, today: string): Promise<AccessContext | null> {
-  const m = await tx.query<{ id: string; is_owner: boolean; super_admin_id: string | null; staff_id: string | null; home_country: string | null }>(
-    "SELECT id, is_owner, super_admin_id, staff_id, home_country FROM memberships WHERE brand_id = $1 AND user_id = $2 AND active", [brandId, userId]);
+  const m = await tx.query<{ id: string; is_owner: boolean; super_admin_id: string | null; staff_id: string | null; home_country: string | null; can_see_prices: boolean }>(
+    "SELECT id, is_owner, super_admin_id, staff_id, home_country, can_see_prices FROM memberships WHERE brand_id = $1 AND user_id = $2 AND active AND (ends_on IS NULL OR ends_on >= $3::date)", [brandId, userId, today]);
   const mem = m[0];
   if (!mem) return null;
   const rows = await tx.query<{ permissions: string[]; scope_type: string; scope_id: string | null; unit_country: string | null }>(
@@ -23,7 +25,7 @@ export async function loadAccess(tx: Tx, brandId: string, userId: string, today:
       WHERE a.membership_id = $1 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= $2::date)`, [mem.id, today]);
   return {
     brandId, userId, membershipId: mem.id, isOwner: mem.is_owner, isSuperAdmin: mem.super_admin_id !== null,
-    staffId: mem.staff_id, homeCountry: mem.home_country,
+    staffId: mem.staff_id, homeCountry: mem.home_country, canSeePrices: mem.can_see_prices,
     grants: rows.map((r) => ({
       permissions: r.permissions, unitCountry: r.unit_country,
       scope: r.scope_type === "brand" ? { type: "brand" } : ({ type: r.scope_type, id: r.scope_id ?? "" } as Scope),
@@ -34,6 +36,7 @@ export async function loadAccess(tx: Tx, brandId: string, userId: string, today:
 /** Does any grant give `permission` for the target? A brand-wide grant covers every target. */
 export function can(ctx: AccessContext, permission: string, target: { country?: string; unit?: string; pipeline?: string } = {}): boolean {
   if (ctx.isOwner || ctx.isSuperAdmin) return true;
+  if (permission === "prices.see" && ctx.canSeePrices) return true;
   return ctx.grants.some((g) => {
     if (!g.permissions.includes(permission) && !g.permissions.includes("*")) return false;
     switch (g.scope.type) {

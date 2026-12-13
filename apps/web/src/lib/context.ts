@@ -19,6 +19,9 @@ export interface AppContext {
   allCountries: string[];
   access: AccessContext;
   packageFeatures: string[];
+  /** Name and photo as set in this brand (falls back to the sign-in name). */
+  displayName: string;
+  photo: string | null;
   theme: "light" | "warm" | "dark";
   menuCollapsed: boolean;
 }
@@ -36,13 +39,18 @@ export async function requireContext(): Promise<AppContext> {
 
   const brands = await withBrand(db, { userId: user.id }, (tx) =>
     tx.query<BrandSummary>("SELECT id, name, slug FROM brands ORDER BY name"));
-  if (!brands.length) redirect("/sign-up?step=brand");
+  if (!brands.length) {
+    // Someone removed from every team sees that, not the "name your workspace" step of a new sign-up.
+    const past = await withBrand(db, { userId: user.id }, (tx) => tx.query("SELECT 1 FROM memberships WHERE user_id = $1 LIMIT 1", [user.id]));
+    redirect(past.length ? "/no-team" : "/sign-up?step=brand");
+  }
   const chosen = brands.find((b) => b.id === jar.get("rc_brand")?.value) ?? brands[0]!;
 
   return withBrand(db, { brandId: chosen.id, userId: user.id }, async (tx) => {
     const access = await loadAccess(tx, chosen.id, user.id, todayInMalaysia());
     if (!access) redirect("/sign-in");
     const pkg = await brandPackage(tx, chosen.id);
+    const me = (await tx.query<{ full_name: string | null; photo: string | null }>("SELECT full_name, photo FROM memberships WHERE id = $1", [access.membershipId]))[0];
     const overrides = await tx.query<{ menu: string; enabled: boolean }>("SELECT menu, enabled FROM menu_settings WHERE level = 'brand'");
     const all = (await tx.query<{ code: string }>("SELECT code FROM countries WHERE status <> 'closed' ORDER BY code")).map((c) => c.code);
     const theme = jar.get("rc_theme")?.value;
@@ -52,6 +60,7 @@ export async function requireContext(): Promise<AppContext> {
       menus: effectiveMenus(pkg.features, { brand: Object.fromEntries(overrides.map((o) => [o.menu, o.enabled])) }),
       countries: visibleCountries(access, all),
       allCountries: all, access, packageFeatures: pkg.features,
+      displayName: me?.full_name || user.name, photo: me?.photo ?? null,
       theme: theme === "warm" || theme === "dark" ? theme : "light",
       menuCollapsed: jar.get("rc_menu")?.value === "collapsed",
     };
