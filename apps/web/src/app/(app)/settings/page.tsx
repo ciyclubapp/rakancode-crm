@@ -31,7 +31,7 @@ async function saveBrandAction(form: FormData) {
   try {
     await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => updateBrandLook(tx, c.brand.id, {
       name: v("name"), logo: v("logo") || null, accentColor: v("accent_color") || null, website: v("website") || null,
-      contactEmail: v("contact_email") || null, favicon: v("favicon") || null, headerStyle: v("header_style") || "both", nameFont: v("name_font") || null, signInHeading: v("sign_in_heading") || null, contactPhone: v("contact_phone") || null, callingCode: v("contact_phone_code") || "60",
+      contactEmail: v("contact_email") || null, favicon: v("favicon") || null, headerStyle: v("header_style") || "both", nameFont: v("name_font") || null, contactPhone: v("contact_phone") || null, callingCode: v("contact_phone_code") || "60",
     }, { type: "user", id: c.user.id }));
   } catch (e) {
     if (!(e instanceof BrandLookError)) throw e;

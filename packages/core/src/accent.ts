@@ -29,9 +29,6 @@ export const BRAND_FONTS: { name: string; weight: number; style: string }[] = [
   { name: "Pacifico", weight: 400, style: "Handwritten" },
 ];
 
-/** Shown on sign-in pages when a brand hasn't written its own heading. */
-export const DEFAULT_SIGN_IN_HEADING = "Sign in to CRM System";
-
 export type HeaderStyle = "both" | "logo" | "name";
 
 /** The stylesheet for one font, limited to the given letters (a few KB). Null for the default. */

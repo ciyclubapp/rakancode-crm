@@ -101,13 +101,13 @@ describe("brand look (white label)", () => {
     const as = <T,>(fn: Parameters<typeof withBrand<T>>[2]) => withBrand(db, { brandId: b.brandId, userId: b.ownerId }, fn);
     await as((tx) => updateBrandLook(tx, b.brandId, { name: " CIY.Club  Test ", logo, accentColor: "#0ea5e9", website: "ciyclub.com", contactEmail: "HQ@ciyclub.com", contactPhone: "012-345 6789", callingCode: "60" }, { type: "user", id: b.ownerId }));
     const look = await as((tx) => getBrandLook(tx, b.brandId));
-    expect(look).toEqual({ name: "CIY.Club Test", logo, accent_color: "#0EA5E9", favicon: null, header_style: "both", name_font: null, sign_in_heading: null, website: "https://ciyclub.com", contact_email: "hq@ciyclub.com", contact_phone: "60123456789" });
+    expect(look).toEqual({ name: "CIY.Club Test", logo, accent_color: "#0EA5E9", favicon: null, header_style: "both", name_font: null, website: "https://ciyclub.com", contact_email: "hq@ciyclub.com", contact_phone: "60123456789" });
     const a = await as((tx) => tx.query<{ field: string; new_value: { logo: string } }>("SELECT field, new_value FROM audit_log WHERE entity = 'brand' AND action = 'look'"));
     expect(a[0]!.field).toContain("accent_color");
     expect(a[0]!.new_value.logo).toMatch(/^image \(/);
-    await as((tx) => updateBrandLook(tx, b.brandId, { name: "CIY.Club", logo, favicon: logo, headerStyle: "logo", nameFont: "Baloo 2", signInHeading: "  Log masuk ke  Sistem CRM ", accentColor: null, website: null, contactEmail: null, contactPhone: null, callingCode: "60" }, { type: "user", id: b.ownerId }));
-    expect(await as((tx) => getBrandLook(tx, b.brandId))).toMatchObject({ favicon: logo, header_style: "logo", name_font: "Baloo 2", sign_in_heading: "Log masuk ke Sistem CRM" });
-    for (const bad of [{ logo: "data:image/svg+xml;base64,PHN2Zz4=" }, { headerStyle: "logo", logo: null }, { nameFont: "Comic Sans" }, { signInHeading: "x".repeat(81) }, { favicon: "data:image/jpeg;base64,AAAA" }, { accentColor: "red" }, { name: "x" }, { contactEmail: "nope" }, { website: "not a site" }]) {
+    await as((tx) => updateBrandLook(tx, b.brandId, { name: "CIY.Club", logo, favicon: logo, headerStyle: "logo", nameFont: "Baloo 2", accentColor: null, website: null, contactEmail: null, contactPhone: null, callingCode: "60" }, { type: "user", id: b.ownerId }));
+    expect(await as((tx) => getBrandLook(tx, b.brandId))).toMatchObject({ favicon: logo, header_style: "logo", name_font: "Baloo 2" });
+    for (const bad of [{ logo: "data:image/svg+xml;base64,PHN2Zz4=" }, { headerStyle: "logo", logo: null }, { nameFont: "Comic Sans" }, { favicon: "data:image/jpeg;base64,AAAA" }, { accentColor: "red" }, { name: "x" }, { contactEmail: "nope" }, { website: "not a site" }]) {
       await expect(as((tx) => updateBrandLook(tx, b.brandId, { name: "CIY.Club", logo: null, accentColor: null, website: null, contactEmail: null, contactPhone: null, callingCode: "60", ...bad }, { type: "user", id: b.ownerId })))
         .rejects.toBeInstanceOf(BrandLookError);
     }
@@ -137,7 +137,7 @@ describe("brand web addresses", () => {
     // Starter has no own web address: nothing shows yet.
     expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example"))).toBeNull();
     await withPlatform(db, { masterId, brandId: b.brandId, mode: "write", reason: "upgrade" }, (tx) => tx.query("UPDATE brands SET package_id = 'global' WHERE id = $1", [b.brandId]));
-    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example:443"))).toEqual({ brandId: b.brandId, name: "Host Co", logo: null, accentColor: "#0EA5E9", favicon: null, headerStyle: "both", nameFont: null, signInHeading: null });
+    expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.host.example:443"))).toEqual({ brandId: b.brandId, name: "Host Co", logo: null, accentColor: "#0EA5E9", favicon: null, headerStyle: "both", nameFont: null });
     expect(await withBrand(db, {}, (tx) => lookForHost(tx, "crm.rakancode.com"))).toBeNull();
     // Nobody can read the table itself without a brand.
     expect(await withBrand(db, {}, (tx) => tx.query("SELECT * FROM brand_web_addresses"))).toHaveLength(0);

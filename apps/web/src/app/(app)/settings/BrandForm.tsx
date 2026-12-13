@@ -1,7 +1,7 @@
 "use client";
 // Brand look: name, logo, colour and contact details, with a live preview of the menu header and a chat bubble.
 import { useState } from "react";
-import { accentPalette, BRAND_FONTS, fontHref, DEFAULT_SIGN_IN_HEADING, type HeaderStyle } from "@rakancode/core/accent";
+import { accentPalette, BRAND_FONTS, fontHref, type HeaderStyle } from "@rakancode/core/accent";
 import { BrandMark } from "@/components/BrandMark";
 import { IconInput } from "@/components/IconInput";
 import { LogoInput } from "@/components/LogoInput";
@@ -14,7 +14,7 @@ const PRESETS: [string, string][] = [
 
 export function BrandForm({ action, initial, phone, canEdit }: {
   action: (f: FormData) => Promise<void>;
-  initial: { name: string; logo: string | null; accent_color: string | null; favicon: string | null; header_style: HeaderStyle; name_font: string | null; sign_in_heading: string | null; website: string | null; contact_email: string | null };
+  initial: { name: string; logo: string | null; accent_color: string | null; favicon: string | null; header_style: HeaderStyle; name_font: string | null; website: string | null; contact_email: string | null };
   phone: { code: string; number: string }; canEdit: boolean;
 }) {
   const [name, setName] = useState(initial.name);
@@ -67,10 +67,6 @@ export function BrandForm({ action, initial, phone, canEdit }: {
             );
           })}
         </div>
-        <label className="field">Sign-in heading
-          <input name="sign_in_heading" defaultValue={initial.sign_in_heading ?? ""} placeholder={DEFAULT_SIGN_IN_HEADING} maxLength={80} />
-          <span className="muted" style={{ fontSize: 13 }}>The title on your sign-in page. Leave empty for "{DEFAULT_SIGN_IN_HEADING}".</span>
-        </label>
         <IconInput name="favicon" initial={initial.favicon} fallback={logo || null} />
         <div className="field">
           <span>Brand colour</span>
