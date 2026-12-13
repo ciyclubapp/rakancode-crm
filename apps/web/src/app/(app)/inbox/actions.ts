@@ -7,14 +7,14 @@ import { withBrand, prepareSend, markSent, markFailed, startConversation, Channe
 import { database } from "@/lib/db";
 import { requireWritableContext, ReadOnlyBrand } from "@/lib/context";
 import { whatsappApi } from "@/lib/whatsapp";
+import { gatewayApi } from "@/lib/gateway";
+import { GatewayError } from "@rakancode/core";
 
 export interface SendResult { ok: boolean; message?: string }
 
 async function send(conversationId: string, out: Parameters<typeof prepareSend>[4]): Promise<SendResult> {
   let c;
   try { c = await requireWritableContext(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
-  const api = whatsappApi();
-  if (!api) return { ok: false, message: "WhatsApp isn't set up on this server yet." };
   const db = database();
   let p;
   try {
@@ -24,13 +24,25 @@ async function send(conversationId: string, out: Parameters<typeof prepareSend>[
     throw e;
   }
   try {
-    const waId = out.kind === "text"
-      ? await api.sendText(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.body.trim())
-      : await api.sendTemplate(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.name, out.language, out.params);
+    let waId: string;
+    if (p.kind === "whatsapp_linked") {
+      // A number linked by QR: through the gateway, which paces messages like a person.
+      const gw = gatewayApi();
+      if (!gw) throw new GatewayError("The WhatsApp gateway isn't set up on this server yet.");
+      if (out.kind !== "text" || !p.to) throw new GatewayError("Only text messages to a known number can be sent here.");
+      waId = await gw.send(p.channelAccountId, p.to, out.body.trim());
+    } else {
+      const api = whatsappApi();
+      if (!api || !p.phoneNumberId) throw new MetaError("WhatsApp isn't set up on this server yet.");
+      waId = out.kind === "text"
+        ? await api.sendText(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.body.trim())
+        : await api.sendTemplate(p.phoneNumberId, { phone: p.to, userId: p.recipient }, out.name, out.language, out.params);
+    }
     await withBrand(db, { brandId: c.brand.id }, (tx) => markSent(tx, c.brand.id, p.messageId, waId));
   } catch (e) {
-    const msg = e instanceof MetaError ? e.message : "Couldn't reach WhatsApp. Try again.";
-    if (!(e instanceof MetaError)) console.error("whatsapp send failed", e instanceof Error ? e.message : String(e));
+    const known = e instanceof MetaError || e instanceof GatewayError;
+    const msg = known ? e.message : "Couldn't reach WhatsApp. Try again.";
+    if (!known) console.error("whatsapp send failed", e instanceof Error ? e.message : String(e));
     await withBrand(db, { brandId: c.brand.id }, (tx) => markFailed(tx, c.brand.id, p.messageId, msg));
     revalidatePath(`/inbox/${conversationId}`);
     return { ok: false, message: msg };

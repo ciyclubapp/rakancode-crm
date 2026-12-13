@@ -14,6 +14,7 @@ import { Refresh } from "../Refresh";
 import { PanelToggle, PanelClose } from "../PanelToggle";
 import { Wall } from "../Wall";
 import { Composer } from "./Composer";
+import { gatewayApi } from "@/lib/gateway";
 import { StagePicker } from "../../leads/[id]/LeadControls";
 
 const TICKS: Record<string, string> = { sending: "🕓", sent: "✓", delivered: "✓✓", read: "✓✓", failed: "!" };
@@ -42,7 +43,9 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
   let templates: MetaTemplate[] = [];
   let templateError: string | null = null;
   const api = whatsappApi();
-  if (api && number) {
+  const linked = number?.kind === "whatsapp_linked";
+  const gateway = linked ? gatewayApi() : null;
+  if (api && number?.waba_id && !linked) {
     try { templates = await api.listTemplates(number.waba_id); } catch (e) { templateError = e instanceof Error ? e.message : "Couldn't load templates"; }
   }
   const maySend = allowed(c, "messages.send") && !c.readOnly && number?.status === "active";
@@ -67,7 +70,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</h1>
             <div className="ibx-sub" style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-              <span>{handle}</span>
+              <span>{handle}{linked ? <span className="chip plain" title="This number is linked by QR (unofficial method)" style={{ marginLeft: 6 }}>Linked by QR</span> : null}{linked && number?.link_state !== "connected" ? <span className="chip warn" style={{ marginLeft: 6 }}>Not connected</span> : null}</span>
               <StageChip name={conv.stage_name} outcome={conv.stage_outcome} position={conv.stage_position} />
             </div>
           </div>
@@ -95,7 +98,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
           })}
         </Wall>
         {maySend ? (
-          <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={!!api} mika={mika.replies} mikaReady={mika.ready} />
+          <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={linked ? !!gateway : !!api} mika={mika.replies} mikaReady={mika.ready} linked={linked} />
         ) : (
           <div className="ibx-compose"><p className="ibx-note">{number?.status !== "active" ? "This WhatsApp number is paused." : c.readOnly ? "This brand is read-only." : "You can read this conversation but not send messages."}</p></div>
         )}

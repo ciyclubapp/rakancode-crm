@@ -1,0 +1,13 @@
+# 0009 WhatsApp numbers linked by QR (13 Dec 2026)
+
+## Decided (Linggam)
+- A brand may run a WhatsApp number **linked by QR** (as a linked device, like WhatsApp Web) instead of Meta's official Cloud API, accepting the risk that WhatsApp restricts or bans the number. For CIY.Club: +60 10-810 6870 (licensing) and +60 10-302 9630 (parents).
+- A number on the official Cloud API, and any Meta Verified number, is **never** linked by QR. For CIY.Club: +60 11-5665 2055.
+- The gateway is written in **Go with whatsmeow**: the option with fewer problems (steadier reconnects than Baileys). It is the only Go in this repo (`gateway/`); everything else stays TypeScript.
+- **No VPS.** The gateway runs in a **Cloudflare Container** started by the Rakancode CRM Worker. WhatsApp login keys are kept in Neon (own schema and role), so a restart reconnects without a new scan.
+
+## How it works
+- One gateway process holds every linked number. The Worker talks to it through a Durable Object (never over the public internet); the gateway reports messages, receipts and connection changes back to the Worker, signed.
+- Restarts and reconnects are automatic. A new scan (number unlinked on the phone, phone offline about 14 days, restricted or banned) needs a person with the phone: HQ and the Master Admin get an alert, and the Platform console shows a fresh QR or an 8-letter pairing code.
+- Messages on a linked number look the same in the inbox; the number is labelled "Linked by QR". There is no 24-hour window and no templates on a linked number.
+- Sending stays human-paced. Which packages may link a number by QR is a package feature.

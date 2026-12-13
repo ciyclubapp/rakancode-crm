@@ -1,0 +1,138 @@
+// Rakancode WhatsApp gateway: keeps WhatsApp numbers linked by QR (as linked devices, like WhatsApp
+// Web) connected around the clock, and passes messages between them and Rakancode CRM.
+//
+// It runs in a Cloudflare Container started by the CRM's Worker (decision 0009). WhatsApp login keys are
+// kept in Postgres (Neon), in the schema the gateway's own database role defaults to, so a restart
+// reconnects without a new scan. Everything it learns (messages, receipts, connection changes) is
+// written to an outbox table first and then posted to the CRM, signed, so nothing is lost if the CRM
+// is briefly unreachable.
+//
+// Settings (environment):
+//
+//	GATEWAY_DATABASE_URL  Postgres connection string for the gateway's role (secret)
+//	GATEWAY_SECRET        shared secret: signs callbacks and guards this API (secret)
+//	CALLBACK_URL          where events go, e.g. https://crm.rakancode.com/api/gateway/events
+//	NEVER_LINK            numbers that must never be linked by QR, digits, comma-separated
+//	PORT                  default 8080
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	_ "github.com/lib/pq"
+)
+
+type Config struct {
+	DatabaseURL string
+	Secret      string
+	CallbackURL string
+	NeverLink   map[string]bool
+	Port        string
+}
+
+func loadConfig() (Config, error) {
+	c := Config{
+		DatabaseURL: os.Getenv("GATEWAY_DATABASE_URL"),
+		Secret:      os.Getenv("GATEWAY_SECRET"),
+		CallbackURL: os.Getenv("CALLBACK_URL"),
+		NeverLink:   map[string]bool{},
+		Port:        os.Getenv("PORT"),
+	}
+	if c.Port == "" {
+		c.Port = "8080"
+	}
+	for _, n := range strings.Split(os.Getenv("NEVER_LINK"), ",") {
+		if d := digits(n); d != "" {
+			c.NeverLink[d] = true
+		}
+	}
+	switch {
+	case c.DatabaseURL == "":
+		return c, errors.New("GATEWAY_DATABASE_URL is not set")
+	case len(c.Secret) < 32:
+		return c, errors.New("GATEWAY_SECRET is missing or shorter than 32 characters")
+	case !strings.HasPrefix(c.CallbackURL, "https://") && !strings.HasPrefix(c.CallbackURL, "http://"):
+		return c, errors.New("CALLBACK_URL is not set")
+	}
+	return c, nil
+}
+
+func main() {
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatal("gateway: ", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := sql.Open("postgres", cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal("gateway: database: ", err)
+	}
+	db.SetMaxOpenConns(8)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+	if err := migrate(ctx, db); err != nil {
+		log.Fatal("gateway: database setup: ", err)
+	}
+
+	out := NewOutbox(db, cfg.CallbackURL, cfg.Secret)
+	mgr, err := NewManager(ctx, db, cfg, out)
+	if err != nil {
+		log.Fatal("gateway: whatsapp store: ", err)
+	}
+	go out.Run(ctx)
+	mgr.Start(ctx)
+
+	srv := &http.Server{Addr: ":" + cfg.Port, Handler: NewAPI(mgr, cfg.Secret), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		log.Print("gateway: stopping")
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+		mgr.Close()
+	}()
+	log.Printf("gateway: listening on :%s", cfg.Port)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal("gateway: ", err)
+	}
+}
+
+// migrate creates the gateway's own tables (next to whatsmeow's, in the role's default schema).
+func migrate(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS rc_links (
+  account_id  text PRIMARY KEY,
+  phone       text NOT NULL,
+  jid         text,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rc_outbox (
+  id          bigserial PRIMARY KEY,
+  body        jsonb NOT NULL,
+  attempts    int NOT NULL DEFAULT 0,
+  next_at     timestamptz NOT NULL DEFAULT now(),
+  last_error  text,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);`)
+	return err
+}
+
+func digits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}

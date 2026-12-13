@@ -77,3 +77,26 @@ export function morningBriefEmail(brand: EmailBrand, workspace: string, name: st
       `To stop these emails, switch off the morning brief in My profile. ${esc(brand.footer)}`),
   };
 }
+
+/** A number linked by QR needs a person: scan again, or check the phone. Sent by Rakancode (platform email). */
+export function linkAlertEmail(brand: EmailBrand, a: { brandName: string; displayName: string; phone: string; state: string; detail: string }, url: string) {
+  const what: Record<string, string> = {
+    logged_out: "was unlinked from WhatsApp (removed under Linked devices, or the phone was offline for about 14 days)",
+    banned: "was restricted by WhatsApp",
+    wrong_number: "was scanned with a different phone, so it was unlinked again",
+    disconnected: "has not been connected to WhatsApp for over 10 minutes",
+    error: "has a connection problem",
+  };
+  const line = `+${a.phone} (${a.displayName}, ${a.brandName}) ${what[a.state] ?? `changed to ${a.state}`}.`;
+  const todo = a.state === "disconnected" || a.state === "error"
+    ? "Check that the phone is on, online and has WhatsApp open. If it stays down, link it again from the Platform console."
+    : "Open the Platform console and link it again: scan the QR code with that phone, or type the pairing code.";
+  return {
+    subject: `WhatsApp +${a.phone} needs attention`,
+    text: `${line}\n${a.detail ? `Detail: ${a.detail}\n` : ""}\n${todo}\n${url}\n\nMessages sent from the CRM to this number's chats fail until it is back.`,
+    html: layout(brand, `WhatsApp +${esc(a.phone)} needs attention`,
+      `<p style="margin:0 0 10px">${esc(line)}</p>${a.detail ? `<p style="margin:0 0 10px;color:#64748B">Detail: ${esc(a.detail)}</p>` : ""}<p style="margin:0">${esc(todo)}</p>`,
+      { label: "Open the Platform console", url },
+      "Messages sent from the CRM to this number's chats fail until it is back."),
+  };
+}

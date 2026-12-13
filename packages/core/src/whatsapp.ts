@@ -145,13 +145,15 @@ export interface Outgoing { kind: "text"; body: string; mikaDraft?: "as_is" | "e
 export interface OutgoingTemplate { kind: "template"; name: string; language: string; params: string[]; preview: string }
 
 /** Who to send to: their phone number when we know it, else their user ID (Meta's recipient field). */
-export interface PreparedSend { messageId: string; to: string | null; recipient: string | null; phoneNumberId: string; wabaId: string }
+export interface PreparedSend { messageId: string; to: string | null; recipient: string | null; phoneNumberId: string | null; wabaId: string | null;
+  /** whatsapp_linked: send through the gateway (channelAccountId), not Meta. */
+  kind: string; channelAccountId: string }
 
 /** Who may write in a conversation: they can see its lead and may send messages for it. */
 async function conversationFor(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string) {
   const scope = leadScope(access, allCountries, 3);
-  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string | null; contact_user_id: string | null; phone_number_id: string; waba_id: string; country_code: string | null; pipeline_id: string | null; status: string }>(
-    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, c.contact_user_id, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status
+  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string | null; contact_user_id: string | null; phone_number_id: string | null; waba_id: string | null; country_code: string | null; pipeline_id: string | null; status: string; kind: string; channel_account_id: string; link_state: string | null }>(
+    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, c.contact_user_id, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status, a.kind, a.id AS channel_account_id, a.link_state
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id
       WHERE c.brand_id = $1 AND c.id = $2 AND l.id IS NOT NULL AND ${scope.sql}`,
     [access.brandId, conversationId, ...scope.params]))[0];
@@ -168,7 +170,13 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
     const body = out.body.trim();
     if (!body) throw new ChannelError("Write a message.");
     if (body.length > 4096) throw new ChannelError("WhatsApp messages are up to 4,096 characters.");
-    if (!windowOpen(c.last_inbound_at)) throw new ChannelError("More than 24 hours since their last message: send an approved template instead.");
+    if (c.kind !== "whatsapp_linked" && !windowOpen(c.last_inbound_at)) throw new ChannelError("More than 24 hours since their last message: send an approved template instead.");
+  } else if (c.kind === "whatsapp_linked") {
+    throw new ChannelError("Templates are for official numbers; on a number linked by QR, write a message.");
+  }
+  if (c.kind === "whatsapp_linked") {
+    if (!c.contact_phone) throw new ChannelError("This contact's number isn't known, so a number linked by QR can't write to them.");
+    if (c.link_state !== "connected") throw new ChannelError("This number isn't connected to WhatsApp right now. HQ has been told; try again shortly.");
   }
   const id = crypto.randomUUID();
   await tx.query(
@@ -180,7 +188,7 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
   await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0 WHERE brand_id = $1 AND id = $2",
     [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
   if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);
-  return { messageId: id, to: c.contact_phone, recipient: c.contact_phone ? null : c.contact_user_id, phoneNumberId: c.phone_number_id, wabaId: c.waba_id };
+  return { messageId: id, to: c.contact_phone, recipient: c.contact_phone ? null : c.contact_user_id, phoneNumberId: c.phone_number_id, wabaId: c.waba_id, kind: c.kind, channelAccountId: c.channel_account_id };
 }
 
 export async function markSent(tx: Tx, brandId: string, messageId: string, waMessageId: string): Promise<void> {
@@ -194,6 +202,8 @@ export async function markFailed(tx: Tx, brandId: string, messageId: string, err
 export interface ConversationRow {
   id: string; channel_account_id: string; contact_phone: string | null; contact_username: string | null; contact_name: string | null; lead_id: string | null; lead_name: string | null; stage_name: string | null; stage_outcome: string | null; stage_position: number | null;
   owner_name: string | null; last_message_at: string; last_inbound_at: string | null; last_preview: string; unread: number; number_name: string;
+  /** whatsapp_cloud (official) or whatsapp_linked (linked by QR) */
+  number_kind: string;
 }
 
 /** Conversations whose lead this person may see, newest first. */
@@ -212,7 +222,7 @@ export async function listConversations(tx: Tx, access: AccessContext, allCountr
   where.push(scope.sql);
   return tx.query<ConversationRow>(
     `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, s.outcome AS stage_outcome, s.position AS stage_position, coalesce(m.full_name, u.name) AS owner_name,
-            c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+            c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name, a.kind AS number_kind
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id
        LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
        LEFT JOIN memberships m ON m.id = l.owner_membership_id LEFT JOIN users u ON u.id = m.user_id
@@ -227,7 +237,7 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
   const rows = await listConversations(tx, access, allCountries);
   const conv = rows.find((r) => r.id === conversationId)
     ?? (await tx.query<ConversationRow>(
-      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, s.outcome AS stage_outcome, s.position AS stage_position, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name
+      `SELECT c.id, c.channel_account_id, c.contact_phone, c.contact_username, c.contact_name, c.lead_id, l.name AS lead_name, s.name AS stage_name, s.outcome AS stage_outcome, s.position AS stage_position, NULL AS owner_name, c.last_message_at, c.last_inbound_at, c.last_preview, c.unread, a.display_name AS number_name, a.kind AS number_kind
          FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN stages s ON s.id = l.stage_id
         WHERE c.brand_id = $1 AND c.id = $2 AND ${leadScope(access, allCountries, 3).sql}`, [access.brandId, conversationId, ...leadScope(access, allCountries, 3).params]))[0];
   if (!conv) return null;
@@ -236,7 +246,9 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
        FROM messages msg LEFT JOIN memberships mm ON mm.id = msg.sent_by LEFT JOIN users uu ON uu.id = mm.user_id
       WHERE msg.brand_id = $1 AND msg.conversation_id = $2 ORDER BY msg.created_at, msg.id LIMIT 500`, [access.brandId, conversationId]);
   if (conv.unread) await tx.query("UPDATE conversations SET unread = 0 WHERE brand_id = $1 AND id = $2", [access.brandId, conversationId]);
-  return { conversation: conv, messages, windowOpen: windowOpen(conv.last_inbound_at) };
+  // A number linked by QR has no 24-hour window and no templates: it writes like a phone.
+  const linked = conv.number_kind === "whatsapp_linked";
+  return { conversation: conv, messages, windowOpen: linked || windowOpen(conv.last_inbound_at), linked };
 }
 
 /**
@@ -266,8 +278,8 @@ export async function startConversation(tx: Tx, access: AccessContext, allCountr
 }
 
 /** The brand's active WhatsApp numbers. */
-export async function listNumbers(tx: Tx, brandId: string): Promise<{ id: string; display_name: string; phone: string; waba_id: string; phone_number_id: string; status: string }[]> {
-  return tx.query("SELECT id, display_name, phone, waba_id, phone_number_id, status FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]);
+export async function listNumbers(tx: Tx, brandId: string): Promise<{ id: string; display_name: string; phone: string; waba_id: string | null; phone_number_id: string | null; status: string; kind: string; link_state: string | null }[]> {
+  return tx.query("SELECT id, display_name, phone, waba_id, phone_number_id, status, kind, link_state FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]);
 }
 
 /** The conversation for a lead, if any (for the lead page). */
@@ -310,8 +322,8 @@ export async function handleWebhook(db: Database, parsed: { messages: WebhookMes
 /** Master Admin: a brand's numbers and pipelines, for the console. */
 export async function numbersForConsole(db: Database, masterId: string, brandId: string) {
   return withMaster(db, masterId, async (tx) => ({
-    numbers: await tx.query<{ id: string; display_name: string; phone: string; phone_number_id: string; waba_id: string; status: string; created_at: string }>(
-      "SELECT id, display_name, phone, phone_number_id, waba_id, status, created_at FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]),
+    numbers: await tx.query<{ id: string; display_name: string; phone: string; phone_number_id: string | null; waba_id: string | null; status: string; created_at: string; kind: string; link_state: string | null; link_detail: string | null }>(
+      "SELECT id, display_name, phone, phone_number_id, waba_id, status, created_at, kind, link_state, link_detail FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]),
     pipelines: await tx.query<{ key: string; name: string }>("SELECT key, name FROM pipelines WHERE brand_id = $1 AND active ORDER BY position", [brandId]),
   }));
 }

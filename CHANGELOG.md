@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: WhatsApp numbers linked by QR (decision 0009)
+
+- **Gateway** in Go (whatsmeow), `gateway/`: keeps numbers linked by QR connected 24/7 in a Cloudflare Container (no VPS). WhatsApp login keys in Neon (role `rakancode_gateway`, schema `whatsmeow`, no access to CRM data), so restarts reconnect without a new scan. Reports (messages, receipts, connection changes) go through an outbox to `/api/gateway/events`, signed with `GATEWAY_SECRET`. Sends are human-paced (2–3.5 s apart per number).
+- **Platform console:** "Add a number to link by QR" (Business and up, risk box, reason), a linking page with a live QR or 8-character pairing code, and Unlink. Only the number's own phone can finish a link. Never-link list (CIY.Club's Meta Verified number) enforced in the gateway, the app and the database.
+- **Inbox:** linked numbers are labelled "Linked by QR", have no 24-hour window or templates, and show "Not connected" when down; replies typed on the phone appear in the thread.
+- **Alerts:** logged out / restricted / wrong phone → email to the brand's owners and the Master Admins at once; down 10+ minutes → one email per outage (5-minute cron).
+- Migration 0023. CI runs the gateway's vet and tests on PostgreSQL.
+
 ## Unreleased: Mika, first release (phase 4)
 
 - **Draft with Mika** in each WhatsApp chat: Mika writes a reply from the chat, the lead's details and the brand's instructions; a person checks, edits and sends it. Drafts that mention money or grants are held back. Sent drafts are marked (as is / edited).

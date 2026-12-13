@@ -165,3 +165,4 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .ins-bar .fill { background: var(--accent); height: 100%; border-radius: 0.3rem; }
 .ins-bar .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-bar .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.chip.warn { background: #FEE2E2; color: #991B1B; }

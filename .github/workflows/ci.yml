@@ -26,6 +26,13 @@ jobs:
         env: { TEST_DATABASE_URL: "postgres://postgres@localhost:5432/postgres" }
       - run: pnpm --filter @rakancode/web build
         env: { NEXT_TELEMETRY_DISABLED: "1" }
+      # The WhatsApp gateway (Go, decision 0009).
+      - uses: actions/setup-go@v5
+        with: { go-version-file: gateway/go.mod, cache-dependency-path: gateway/go.sum }
+      - name: Gateway vet and tests
+        working-directory: gateway
+        run: go vet ./... && go test ./...
+        env: { TEST_DATABASE_URL: "postgres://postgres@localhost:5432/postgres?sslmode=disable" }
 
   # Every merge to main goes to staging automatically once the checks pass. Live is never deployed from here.
   deploy-staging:

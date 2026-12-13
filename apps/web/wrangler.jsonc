@@ -21,7 +21,10 @@
         "APP_URL": "https://crm-staging.rakancode.com",
         "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev",
         // WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN are secrets, entered by a person.
-        "WHATSAPP_GRAPH_VERSION": "v27.0"
+        "WHATSAPP_GRAPH_VERSION": "v27.0",
+        // Numbers that must never be linked by QR (Meta Verified numbers), digits, comma-separated.
+        // GATEWAY_SECRET and GATEWAY_DATABASE_URL are secrets, entered by a person.
+        "NEVER_LINK": "601156652055"
       },
       // New addresses only (checked unused on 12 Dec 2026). Cloudflare creates their DNS records and
       // certificates; it refuses rather than overwrite a record that already exists.
@@ -33,7 +36,19 @@
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mail.rakancode.com"] }],
       // Mika's morning brief: every hour at :30 the Worker sends the briefs of people for whom it is 8:30
       // in their brand's time zone (worker.ts → /api/cron/morning-brief).
-      "triggers": { "crons": ["30 * * * *"] },
+      // Every 5 minutes: keep the WhatsApp gateway awake and alert HQ about numbers down 10+ minutes.
+      "triggers": { "crons": ["30 * * * *", "*/5 * * * *"] },
+      // The WhatsApp gateway for numbers linked by QR (decision 0009): Go, built from gateway/Dockerfile,
+      // one small always-on instance. Containers need the Workers Paid plan.
+      "containers": [{
+        "class_name": "WhatsAppGateway",
+        "image": "../../gateway/Dockerfile",
+        "max_instances": 1,
+        "instance_type": "lite",
+        "rollout_step_percentage": 100
+      }],
+      "durable_objects": { "bindings": [{ "name": "WHATSAPP_GATEWAY", "class_name": "WhatsAppGateway" }] },
+      "migrations": [{ "tag": "gateway-v1", "new_sqlite_classes": ["WhatsAppGateway"] }],
       // Keep the workers.dev address as a backup (it switches off by default once routes are set).
       "workers_dev": true,
       // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).

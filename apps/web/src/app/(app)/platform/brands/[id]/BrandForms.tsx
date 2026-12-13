@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, branchAction, type PlatformResult } from "../../actions";
+import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, addLinkedNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, branchAction, type PlatformResult } from "../../actions";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -76,7 +76,9 @@ export function SupportVisit({ brandId, brandName }: { brandId: string; brandNam
   );
 }
 
-type NumberRow = { id: string; display_name: string; phone: string; phone_number_id: string; waba_id: string; status: string };
+type NumberRow = { id: string; display_name: string; phone: string; phone_number_id: string | null; waba_id: string | null; status: string; kind: string; link_state: string | null; link_detail: string | null };
+
+const LINK_LABEL: Record<string, string> = { connected: "Connected", linked: "Linked", pairing: "Waiting for the scan", disconnected: "Reconnecting", logged_out: "Unlinked by the phone: scan again", banned: "Restricted by WhatsApp", wrong_number: "Wrong phone scanned", error: "Problem", unlinked: "Not linked yet" };
 
 function NumberStatus({ brandId, n }: { brandId: string; n: NumberRow }) {
   const [s, action, pending] = useActionState<PlatformResult | null, FormData>(numberStatusAction.bind(null, brandId, n.id), null);
@@ -100,7 +102,16 @@ export function WhatsAppNumbers({ brandId, numbers, pipelines }: { brandId: stri
       {numbers.length === 0 ? <p className="muted" style={{ margin: 0 }}>None connected.</p> : null}
       {numbers.map((n) => (
         <div key={n.id} style={{ display: "flex", flexDirection: "column", gap: 6, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
-          <div><b>{n.display_name}</b> · +{n.phone} <span className="muted" style={{ fontSize: 13 }}>· number ID {n.phone_number_id} · WABA {n.waba_id} · {n.status}</span></div>
+          {n.kind === "whatsapp_linked" ? (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <b>{n.display_name}</b> · +{n.phone} <span className="chip plain">Linked by QR</span>
+              <span className={`chip ${n.link_state === "connected" ? "won" : n.link_state === "pairing" || n.link_state === "disconnected" ? "new" : "warn"}`}>{LINK_LABEL[n.link_state ?? "unlinked"] ?? n.link_state}</span>
+              <span className="muted" style={{ fontSize: 13 }}>· {n.status}</span>
+              <a href={`/platform/brands/${brandId}/link/${n.id}`} style={{ marginLeft: "auto" }}>{n.link_state === "connected" ? "Manage link →" : "Link this number →"}</a>
+            </div>
+          ) : (
+            <div><b>{n.display_name}</b> · +{n.phone} <span className="chip plain">Official API</span> <span className="muted" style={{ fontSize: 13 }}>· number ID {n.phone_number_id} · WABA {n.waba_id} · {n.status}</span></div>
+          )}
           <NumberStatus brandId={brandId} n={n} />
         </div>
       ))}
@@ -115,10 +126,38 @@ export function WhatsAppNumbers({ brandId, numbers, pipelines }: { brandId: stri
         <input name="reason" placeholder="Reason" aria-label="Reason" required style={input} />
         <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
           <Message s={s} />
-          <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Connecting…" : "Connect number"}</button>
+          <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Connecting…" : "Connect official number"}</button>
         </div>
       </form>
+      <LinkedNumberForm brandId={brandId} pipelines={pipelines} />
     </section>
+  );
+}
+
+function LinkedNumberForm({ brandId, pipelines }: { brandId: string; pipelines: { key: string; name: string }[] }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(addLinkedNumberAction.bind(null, brandId), null);
+  return (
+    <details style={{ borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+      <summary style={{ cursor: "pointer", fontWeight: 600, minHeight: 32 }}>Add a number to link by QR (unofficial)</summary>
+      <p className="muted" style={{ fontSize: 14 }}>The number works as a linked device, like WhatsApp Web, through the Rakancode gateway. WhatsApp can restrict
+        or ban numbers used this way. Never use it for a Meta Verified number or one on the official API.</p>
+      <form action={action} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+        <input name="display_name" placeholder="Name (e.g. Licensing)" aria-label="Name of the linked number" required style={input} />
+        <input name="phone" placeholder="Number with country code" aria-label="Linked phone number" required style={input} />
+        <select name="pipeline" aria-label="New contacts on the linked number go to" style={input} defaultValue={pipelines[0]?.key}>
+          {pipelines.map((p) => <option key={p.key} value={p.key}>New contacts → {p.name}</option>)}
+        </select>
+        <input name="reason" placeholder="Reason" aria-label="Reason to add the linked number" required style={input} />
+        <label style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <input type="checkbox" name="risk" style={{ marginTop: 4 }} />
+          <span>The brand accepts the risk that WhatsApp restricts or bans this number.</span>
+        </label>
+        <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+          <Message s={s} />
+          <button className="btn" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Adding…" : "Add and go to linking"}</button>
+        </div>
+      </form>
+    </details>
   );
 }
 

@@ -12,22 +12,25 @@
     "deploy:staging": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env staging"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.3.7",
     "@rakancode/core": "workspace:*",
     "@rakancode/db": "workspace:*",
-    "next": "^16.5.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
-    "postgres": "^4.3.0"
+    "next": "^16.5.1",
+    "postgres": "^4.3.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.21.0",
-    "wrangler": "^4.173.1",
+    "@types/node": "^22",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@types/node": "^22",
     "typescript": "^5.9.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   }
 }

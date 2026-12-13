@@ -51,3 +51,15 @@ The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separa
 1. Worker secret on `rakancode-crm-staging`, entered by Linggam: `ANTHROPIC_API_KEY` (Anthropic Console → API keys; a key for a Rakancode workspace with a monthly spend limit). Cloudflare dashboard → Workers → rakancode-crm-staging → Settings → Variables and Secrets → Add → type Secret. Optional plain variables: `AI_MODEL` (default `claude-sonnet-5-5`), `AI_BASE_URL` (a Cloudflare AI Gateway address).
 2. The hourly cron (`30 * * * *`) comes from `wrangler.jsonc` with each deploy. Briefs go to people for whom it is 8:xx in their brand's time zone.
 3. Check: open a chat → "Draft with Mika"; open a lead → "Ask Mika to read this lead"; Business brands → Mika Insights.
+
+## WhatsApp numbers linked by QR (decision 0009)
+
+The gateway (Go, `gateway/`) runs in a Cloudflare Container started by the Worker; the account is on the Workers Paid plan, which containers need. Deploys build its image from `gateway/Dockerfile`.
+
+1. **Database role.** Migration 0023 creates the role `rakancode_gateway` (no sign-in yet, no access to CRM tables) and its schema `whatsmeow`. In the Neon SQL Editor (branch `staging`, database `rakancode_crm`), switch on sign-in with a password you generate and save it in your password manager:
+   `ALTER ROLE rakancode_gateway LOGIN PASSWORD '<new password>';`
+   Then build its connection string: the staging connection string with user `rakancode_gateway`, that password, and `?sslmode=require` (the direct host, not the pooler).
+2. **Worker secrets** on `rakancode-crm-staging`, each entered by Linggam: `GATEWAY_DATABASE_URL` (that connection string) and `GATEWAY_SECRET` (any random text of 32+ characters, e.g. from `openssl rand -hex 32`). The Worker passes both to the container only.
+3. **Never-link list.** `NEVER_LINK` in `wrangler.jsonc` (the gateway refuses these) and the `never_link_numbers` table (the CRM refuses them). Both hold CIY.Club's Meta Verified number +60 11-5665 2055.
+4. **Linking.** Platform console → the brand → WhatsApp numbers → "Add a number to link by QR" (Business package and above; tick the risk box) → "Show the code" → scan on that number's phone (WhatsApp → Linked devices → Link a device), or use the 8-character code. Only that number's phone can finish; any other phone is unlinked straight away.
+5. **Alerts.** Logged out, restricted or wrong phone: the brand's owners and the Master Admins are emailed at once. Down for 10+ minutes: one email per outage (5-minute cron, which also wakes the gateway if Cloudflare restarted it).

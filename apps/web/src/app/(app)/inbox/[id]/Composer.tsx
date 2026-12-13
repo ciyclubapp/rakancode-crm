@@ -21,8 +21,9 @@ const SparkIcon = () => (
 );
 
 /** mika: show "Draft with Mika" (the package has Mika replies); mikaReady: the AI key is on this server. */
-export function Composer({ conversationId, windowOpen, templates, templateError, serverReady, mika = false, mikaReady = false }:
-  { conversationId: string; windowOpen: boolean; templates: MetaTemplate[]; templateError: string | null; serverReady: boolean; mika?: boolean; mikaReady?: boolean }) {
+/** linked: a number linked by QR (no templates, no 24-hour window). */
+export function Composer({ conversationId, windowOpen, templates, templateError, serverReady, mika = false, mikaReady = false, linked = false }:
+  { conversationId: string; windowOpen: boolean; templates: MetaTemplate[]; templateError: string | null; serverReady: boolean; mika?: boolean; mikaReady?: boolean; linked?: boolean }) {
   const [mode, setMode] = useState<"text" | "template">(windowOpen ? "text" : "template");
   const [text, setText] = useState("");
   const [pick, setPick] = useState(0);
@@ -62,10 +63,10 @@ export function Composer({ conversationId, windowOpen, templates, templateError,
 
   return (
     <div className="ibx-compose">
-      <div role="tablist" aria-label="Message type" style={{ display: "flex", gap: "0.4rem" }}>
+      {linked ? null : <div role="tablist" aria-label="Message type" style={{ display: "flex", gap: "0.4rem" }}>
         <button type="button" role="tab" className="pill" aria-selected={mode === "text"} aria-pressed={mode === "text"} onClick={() => setMode("text")} disabled={!windowOpen}>Message</button>
         <button type="button" role="tab" className="pill" aria-selected={mode === "template"} aria-pressed={mode === "template"} onClick={() => setMode("template")}>Template</button>
-      </div>
+      </div>}
       {!windowOpen ? <p className="ibx-note">It's been more than 24 hours since their last message, so WhatsApp only allows an approved template until they reply.</p> : null}
       {mode === "text" ? (
         <>

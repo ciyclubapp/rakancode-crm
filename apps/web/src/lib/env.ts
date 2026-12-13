@@ -28,6 +28,14 @@ export interface AppEnv {
   ANTHROPIC_API_KEY?: string;
   AI_MODEL?: string;
   AI_BASE_URL?: string;
+  /** WhatsApp numbers linked by QR (decision 0009). GATEWAY_SECRET (secret, entered by a person) guards
+   *  the gateway's API and signs its reports; GATEWAY_DATABASE_URL (secret) is passed to the container.
+   *  WHATSAPP_GATEWAY is the container's Durable Object binding; GATEWAY_URL is for local tests only. */
+  GATEWAY_SECRET?: string;
+  GATEWAY_DATABASE_URL?: string;
+  GATEWAY_URL?: string;
+  NEVER_LINK?: string;
+  WHATSAPP_GATEWAY?: { getByName(name: string): { fetch(req: Request): Promise<Response> } };
   HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;
 }

@@ -8,11 +8,11 @@ import { sendMail } from "@/lib/mail";
 import { morningBriefEmail } from "@/lib/emails";
 import { partnerEmailBrand, RAKANCODE_EMAIL } from "@/lib/emailBrand";
 import { brandImageUrl } from "@rakancode/core/accent";
+import { cronCall } from "@/lib/cron";
 
 export async function POST(req: Request): Promise<Response> {
   const env = appEnv();
-  const token = (globalThis as { __rcCronToken?: string }).__rcCronToken;
-  const fromCron = !!token && req.headers.get("x-rc-cron") === token;
+  const fromCron = cronCall(req);
   const local = env.ENVIRONMENT === "local";
   if (!fromCron && !local) return new Response("Not found", { status: 404 });
   const atParam = local ? new URL(req.url).searchParams.get("at") : null;

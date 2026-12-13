@@ -20,3 +20,4 @@ export * from "./ai";
 export * from "./mika";
 export * from "./mikaInsights";
 export * from "./mikaBrief";
+export * from "./whatsappLinked";
