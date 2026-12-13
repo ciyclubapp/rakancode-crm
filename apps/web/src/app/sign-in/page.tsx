@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { AuthFrame, brandNameForHost } from "@/components/AuthFrame";
+import { AuthFrame } from "@/components/AuthFrame";
 
 async function signIn(form: FormData) {
   "use server";
@@ -17,11 +17,10 @@ async function signIn(form: FormData) {
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
   const { error, reset } = await searchParams;
-  const brand = await brandNameForHost();
   return (
     <AuthFrame>
       <form action={signIn} className="card" style={{ width: "100%", maxWidth: 400, display: "flex", flexDirection: "column", gap: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "1.4rem" }}>Sign in to {brand}</h1>
+        <h1 style={{ margin: 0, fontSize: "1.4rem" }}>Sign in to CRM System</h1>
         {reset ? <p role="status" style={{ margin: 0 }}>Your password was changed. Sign in with the new one.</p> : null}
         {error ? <p className="error" role="alert">That email and password don't match.</p> : null}
         <label className="field">Email<input name="email" type="email" autoComplete="email" required /></label>

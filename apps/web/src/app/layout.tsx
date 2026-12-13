@@ -8,7 +8,8 @@ import { hostBrand } from "@/lib/hostBrand";
 // The tab shows the brand of this web address (e.g. "CIY.Club · CRM"), else Rakancode's own name.
 export async function generateMetadata() {
   const look = await hostBrand();
-  return { title: look ? `${look.name} · CRM` : "Rakancode CRM" };
+  const icon = look?.favicon ?? look?.logo;
+  return { title: look ? `${look.name} · CRM` : "Rakancode CRM", ...(icon ? { icons: { icon } } : {}) };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

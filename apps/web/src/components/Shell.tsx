@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { MenuKey } from "@rakancode/core";
 import { signOut } from "@/app/actions";
 import { ThemePicker } from "./ThemePicker";
+import { BrandMark, BrandInitial } from "./BrandMark";
 
 const ITEMS: { key: MenuKey; href: string; label: string; d: string }[] = [
   { key: "desk", href: "/desk", label: "Mika's Desk", d: "M3 11l9-7 9 7v9H3z" },
@@ -24,7 +25,7 @@ function setCookie(name: string, value: string) {
 }
 
 export function Shell(props: {
-  children: ReactNode; brandName: string; brandLogo?: string | null;
+  children: ReactNode; brandName: string; brandLogo?: string | null; headerStyle?: "both" | "logo" | "name"; nameFont?: string | null;
   /** Starter shows "Powered by Rakancode"; packages with own branding (Business and up) don't. */
   showCredit?: boolean; brands: { id: string; name: string }[]; brandId: string;
   menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
@@ -42,11 +43,10 @@ export function Shell(props: {
     <div className="shell" data-menu={collapsed ? "collapsed" : "open"}>
       <nav className="side" aria-label="Main menu">
         {/* The brand's own logo and name (white label); Rakancode is credited quietly at the bottom. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 6px", minHeight: 40 }}>
-          {props.brandLogo
-            ? <img src={props.brandLogo} alt="" width={36} height={36} style={{ borderRadius: 8, objectFit: "contain", flex: "none", background: "var(--panel)" }} />
-            : <span style={{ width: 36, height: 36, borderRadius: 8, background: "var(--accent)", color: "var(--accent-ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, flex: "none" }} aria-hidden="true">{props.brandName.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 1).toUpperCase() || "R"}</span>}
-          <span className="label" style={{ fontWeight: 800, fontSize: "1.1rem", lineHeight: 1.2, overflowWrap: "anywhere" }}>{props.brandName}</span>
+        <div style={{ padding: "0 6px", minHeight: 40, display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start" }}>
+          {collapsed
+            ? (props.brandLogo ? <img src={props.brandLogo} alt={props.brandName} width={36} height={36} style={{ borderRadius: 8, objectFit: "contain" }} /> : <BrandInitial name={props.brandName} px={36} />)
+            : <BrandMark name={props.brandName} logo={props.brandLogo ?? null} headerStyle={props.headerStyle} font={props.nameFont} />}
         </div>
         {props.brands.length > 1 ? (
           <label className="label field"><span className="muted">Switch brand</span>

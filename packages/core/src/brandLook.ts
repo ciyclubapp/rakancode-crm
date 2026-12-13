@@ -3,9 +3,11 @@
 import type { Tx } from "./db";
 import { audit, type Actor } from "./audit";
 import { normalisePhone } from "./leads";
+import { BRAND_FONTS, type HeaderStyle } from "./accent";
 
 export interface BrandLook {
   name: string; logo: string | null; accent_color: string | null;
+  favicon: string | null; header_style: HeaderStyle; name_font: string | null;
   website: string | null; contact_email: string | null; contact_phone: string | null;
 }
 
@@ -15,11 +17,12 @@ export { DEFAULT_ACCENT } from "./accent";
 
 export async function getBrandLook(tx: Tx, brandId: string): Promise<BrandLook | null> {
   return (await tx.query<BrandLook>(
-    "SELECT name, logo, accent_color, website, contact_email, contact_phone FROM brands WHERE id = $1", [brandId]))[0] ?? null;
+    "SELECT name, logo, accent_color, favicon, header_style, name_font, website, contact_email, contact_phone FROM brands WHERE id = $1", [brandId]))[0] ?? null;
 }
 
 export interface BrandLookInput {
   name: string; logo: string | null; accentColor: string | null;
+  favicon?: string | null; headerStyle?: string | null; nameFont?: string | null;
   website: string | null; contactEmail: string | null; contactPhone: string | null; callingCode: string;
 }
 
@@ -30,6 +33,15 @@ export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookI
   if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 300000)) {
     throw new BrandLookError("The logo must be a PNG, JPEG or WebP image under about 200 KB.");
   }
+  const favicon = input.favicon?.trim() || null;
+  if (favicon && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(favicon) || favicon.length > 60000)) {
+    throw new BrandLookError("The browser icon must be a small PNG image.");
+  }
+  const headerStyle = (input.headerStyle || "both") as HeaderStyle;
+  if (!["both", "logo", "name"].includes(headerStyle)) throw new BrandLookError("Choose how the brand shows at the top.");
+  if (headerStyle === "logo" && !logo) throw new BrandLookError("Upload a logo first, or show the brand name.");
+  const font = input.nameFont?.trim() || null;
+  if (font && !BRAND_FONTS.some((f) => f.name === font)) throw new BrandLookError("Choose one of the fonts in the list.");
   const accent = input.accentColor?.trim().toUpperCase() || null;
   if (accent && !/^#[0-9A-F]{6}$/.test(accent)) throw new BrandLookError("Choose a colour like #0EA5E9.");
   let website = input.website?.trim() || null;
@@ -46,12 +58,14 @@ export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookI
 
   const before = await getBrandLook(tx, brandId);
   if (!before) throw new BrandLookError("Brand not found.");
-  const after: BrandLook = { name, logo, accent_color: accent, website, contact_email: email, contact_phone: phone };
+  const after: BrandLook = { name, logo, accent_color: accent, favicon, header_style: headerStyle, name_font: font, website, contact_email: email, contact_phone: phone };
   await tx.query(
-    "UPDATE brands SET name = $2, logo = $3, accent_color = $4, website = $5, contact_email = $6, contact_phone = $7 WHERE id = $1",
-    [brandId, name, logo, accent, website, email, phone]);
+    `UPDATE brands SET name = $2, logo = $3, accent_color = $4, website = $5, contact_email = $6, contact_phone = $7,
+            favicon = $8, header_style = $9, name_font = $10 WHERE id = $1`,
+    [brandId, name, logo, accent, website, email, phone, favicon, headerStyle, font]);
   // The audit shows what changed; the logo itself is summarised (it's a large image).
-  const summary = (l: BrandLook) => ({ ...l, logo: l.logo ? `image (${Math.round(l.logo.length / 1366)} KB)` : null });
+  const img = (v: string | null) => (v ? `image (${Math.round(v.length / 1366)} KB)` : null);
+  const summary = (l: BrandLook) => ({ ...l, logo: img(l.logo), favicon: img(l.favicon) });
   const changed = (Object.keys(after) as (keyof BrandLook)[]).filter((k) => before[k] !== after[k]);
   if (changed.length) {
     await audit(tx, brandId, actor, { entity: "brand", entityId: brandId, action: "look", field: changed.join(","),
@@ -59,4 +73,4 @@ export async function updateBrandLook(tx: Tx, brandId: string, input: BrandLookI
   }
 }
 
-export { accentPalette } from "./accent";
+export { accentPalette, BRAND_FONTS, fontHref, fontStyle, type HeaderStyle } from "./accent";

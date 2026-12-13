@@ -32,7 +32,7 @@ export function LogoInput({ name, initial, onChange }: { name: string; initial?:
         <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload logo" onChange={(e) => pick(e.target.files?.[0])} />
         {value ? <button type="button" className="btn" onClick={() => set("")}>Remove</button> : null}
       </div>
-      <span className="muted" style={{ fontSize: 13 }}>PNG with a transparent background works best. Square shows best in the menu.</span>
+      <span className="muted" style={{ fontSize: 13 }}>PNG with a transparent background works best. A square logo suits "Logo and name"; a wide logo suits "Logo only".</span>
       <input type="hidden" name={name} value={value} />
       {error ? <span className="error" role="alert">{error}</span> : null}
     </div>

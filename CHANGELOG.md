@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Brand header, font and browser icon
+
+- Settings → Brand (migration 0016): choose what shows at the top (logo and name, logo only at its own shape, or name only), a font for the brand name (12 Google Fonts, loaded only for the letters of the name), and a browser icon (cut to a 64 px square PNG; the logo is used when there's none). Applies to the menu, the sign-in pages at the brand's address and the browser tab.
+- Sign-in heading now reads "Sign in to CRM System".
+
 ## Unreleased: Branded sign-in by web address
 
 - A brand's own web addresses (migration 0015, added by the Master Admin in Platform → brand → Web addresses, with a reason, audited). Sign-in, forgot password, reset, join and sign-up pages at that address show the brand's logo, name and colour; signing in there opens that brand. Only for packages with their own web address (Network and Global); the public lookup returns name, logo and colour only.
