@@ -5,7 +5,8 @@ const PAIRS: [string, string][] = [
 ];
 
 export function initials(name: string): string {
-  const words = name.replace(/^[@+]/, "").trim().split(/[\s._-]+/).filter(Boolean);
+  // Letters and digits only, so "Linggam (WhatsApp test)" gives "LW", not "L(".
+  const words = name.replace(/^[@+]/, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (!words.length) return "?";
   if (/^\d/.test(words[0]!)) return "#";
   return (words.length > 1 ? words[0]![0]! + words[1]![0]! : words[0]!.slice(0, 2)).toUpperCase();
