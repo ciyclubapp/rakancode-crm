@@ -16,7 +16,7 @@
       "name": "rakancode-crm-staging",
       "vars": {
         "ENVIRONMENT": "staging",
-        "MAIL_FROM": "no-reply@rakancode.com",
+        "MAIL_FROM": "no-reply@mail.rakancode.com",
         "MAIL_FROM_NAME": "Rakancode",
         "APP_URL": "https://crm-staging.rakancode.com",
         "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev"
@@ -27,6 +27,8 @@
         { "pattern": "crm-staging.rakancode.com", "custom_domain": true },
         { "pattern": "crm-staging.ciyclub.app", "custom_domain": true }
       ],
+      // Cloudflare Email Service (sending domain mail.rakancode.com). This app may only send as no-reply@.
+      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mail.rakancode.com"] }],
       // Keep the workers.dev address as a backup (it switches off by default once routes are set).
       "workers_dev": true,
       // Filled in once the staging Hyperdrive config exists (see docs/setup/staging.md).

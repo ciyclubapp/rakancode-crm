@@ -9,6 +9,10 @@ export interface AppEnv {
   BETTER_AUTH_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Cloudflare Email Service binding (send_email in wrangler.jsonc). */
+  EMAIL?: { send(message: Record<string, unknown>): Promise<{ messageId: string }> };
+  /** "cloudflare" (default when EMAIL is bound) or "sendgrid" (the backup). */
+  MAIL_PROVIDER?: string;
   SENDGRID_API_KEY?: string;
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;

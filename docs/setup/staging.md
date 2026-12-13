@@ -32,9 +32,8 @@ Master Admin is never granted from inside the app. It is set once per branch by 
 
 The CIY.Club brand owner account (ciyclubapp@gmail.com) is deliberately a separate, ordinary account.
 
-## Email (SendGrid)
+## Email
 
-- Sender: no-reply@rakancode.com ("Rakancode"), set in `wrangler.jsonc` vars.
-- SendGrid: rakancode.com authenticated (Settings → Sender Authentication → Domain Authentication; its DNS records are in Cloudflare).
-- Worker secret `SENDGRID_API_KEY` on rakancode-crm-staging: an API key with **Mail Send** permission only, entered by a person in Cloudflare → Workers → rakancode-crm-staging → Settings → Variables and secrets.
-- Without the key, staging can't send email (resets quietly don't send; invitations say the email failed and offer the link and WhatsApp). Locally, emails are printed to the server log instead.
+- **Main sender: Cloudflare Email Service** (included in Workers Paid; this account is on it). Sending domain `mail.rakancode.com` (Email Service → Email Sending, DNS configured). The Worker's `EMAIL` binding may only send as `no-reply@mail.rakancode.com` ("Rakancode"). New accounts start at 200 emails a day; request a higher quota before launch.
+- **Backup: SendGrid.** Set `MAIL_PROVIDER=sendgrid` and the Worker secret `SENDGRID_API_KEY` (Mail Send only) to switch. Use a Rakancode-owned SendGrid account, not CIY.Club's.
+- Locally, with neither, emails are printed to the server log.
