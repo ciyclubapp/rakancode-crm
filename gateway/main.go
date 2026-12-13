@@ -138,7 +138,29 @@ CREATE TABLE IF NOT EXISTS rc_outbox (
 func cleanDSN(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.TrimSpace(strings.TrimPrefix(s, "psql"))
-	return strings.Trim(s, `'"`+" \n\r\t")
+	s = strings.Trim(s, `'"`+" \n\r\t")
+	return encodePassword(s)
+}
+
+// encodePassword makes an address valid when its password has characters like # ? / % @ written plainly:
+// everything between "user:" and the last "@" is the password, and it is URL-encoded.
+func encodePassword(s string) string {
+	if _, err := url.Parse(s); err == nil && strings.Count(s, "@") == 1 {
+		return s
+	}
+	scheme, rest, ok := strings.Cut(s, "://")
+	if !ok {
+		return s
+	}
+	at := strings.LastIndex(rest, "@")
+	if at < 0 {
+		return s
+	}
+	user, pass, ok := strings.Cut(rest[:at], ":")
+	if !ok {
+		return s
+	}
+	return scheme + "://" + url.UserPassword(user, pass).String() + "@" + rest[at+1:]
 }
 
 // dsnShape describes what is wrong with a database address without revealing it (no password, no host).

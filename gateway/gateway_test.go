@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -253,5 +254,17 @@ func TestDsnShapeHidesSecrets(t *testing.T) {
 	got := dsnShape("psqlx 'postgresql://rakancode_gateway:S3cret@pw@host/db'")
 	if strings.Contains(got, "S3cret") || strings.Contains(got, "host") && strings.Contains(got, "host/db") || !strings.Contains(got, "2 @ signs") || !strings.Contains(got, "extra characters") {
 		t.Fatal(got)
+	}
+}
+
+func TestPasswordWithSymbols(t *testing.T) {
+	raw := "postgresql://rakancode_gateway:a#b?c/d%e@f@ep-x.neon.tech/rakancode_crm?sslmode=require"
+	got := cleanDSN(raw)
+	u, err := url.Parse(got)
+	if err != nil || u.Hostname() != "ep-x.neon.tech" || u.Path != "/rakancode_crm" || u.Query().Get("sslmode") != "require" {
+		t.Fatalf("%v %q", err, got)
+	}
+	if pw, _ := u.User.Password(); pw != "a#b?c/d%e@f" || u.User.Username() != "rakancode_gateway" {
+		t.Fatalf("password not kept: %q", pw)
 	}
 }
