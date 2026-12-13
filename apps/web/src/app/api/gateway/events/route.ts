@@ -5,6 +5,7 @@ import { handleGatewayEvents, verifyGatewaySignature, type GatewayEvent } from "
 import { database } from "@/lib/db";
 import { appEnv } from "@/lib/env";
 import { sendLinkAlerts } from "@/lib/linkAlerts";
+import { autopilotAfter } from "@/lib/autopilot";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
   try {
     const r = await handleGatewayEvents(database(), events);
     if (r.alerts.length) await sendLinkAlerts(r.alerts);
+    autopilotAfter(r.inbound);
     return Response.json({ ok: true, applied: r.applied, skipped: r.skipped });
   } catch (e) {
     // A 500 makes the gateway try again later, which is what we want for a database hiccup.

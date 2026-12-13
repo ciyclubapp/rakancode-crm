@@ -156,7 +156,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <summary><span className="set-title">WhatsApp numbers</span><span className="set-sub">{numbers.length ? `${numbers.length} number${numbers.length === 1 ? "" : "s"}` : "Connect your WhatsApp numbers"}</span></summary>
         <div className="set-body">
           <WhatsAppNumbers numbers={numbers} pipelines={pipelines.map((p) => ({ key: p.key, name: p.name }))}
-            canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} signup={embeddedSignupSettings()} />
+            canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} signup={embeddedSignupSettings()} autopilot={c.packageFeatures.includes("ai_replies")} />
         </div>
       </details>
       {mika ? (

@@ -37,7 +37,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
     return { ...t, rows, number, lead, insight };
   });
   if (!data) notFound();
-  const { conversation: conv, messages, windowOpen, rows, number, lead, insight } = data;
+  const { conversation: conv, messages, windowOpen, rows, number, lead, insight, mika: autopilot } = data;
   const mika = mikaStatus(c.packageFeatures);
 
   let templates: MetaTemplate[] = [];
@@ -70,7 +70,10 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</h1>
             <div className="ibx-sub" style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-              <span>{handle}{linked ? <span className="chip plain" title="This number is linked by QR (unofficial method)" style={{ marginLeft: 6 }}>Linked by QR</span> : null}{linked && number?.link_state !== "connected" ? <span className="chip warn" style={{ marginLeft: 6 }}>Not connected</span> : null}</span>
+              <span>{handle}{linked ? <span className="chip plain" title="This number is linked by QR (unofficial method)" style={{ marginLeft: 6 }}>Linked by QR</span> : null}{linked && number?.link_state !== "connected" ? <span className="chip warn" style={{ marginLeft: 6 }}>Not connected</span> : null}
+                {autopilot.autopilot ? (autopilot.handoff_at
+                  ? <span className="chip warn" title={autopilot.handoff_reason ?? ""} style={{ marginLeft: 6 }}>Mika handed over: reply to the lead</span>
+                  : <span className="chip new" title="Mika answers new messages here. She steps back for 12 hours after anyone from the team writes." style={{ marginLeft: 6 }}>Mika autopilot</span>) : null}</span>
               <StageChip name={conv.stage_name} outcome={conv.stage_outcome} position={conv.stage_position} />
             </div>
           </div>

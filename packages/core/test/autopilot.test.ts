@@ -1,0 +1,117 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { makeDb, closeDbs } from "./db";
+import {
+  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot,
+  type Database, type AiClient, type AiRequest, type AutopilotSend,
+} from "../src";
+
+let db: Database;
+let masterId: string;
+let brand: Awaited<ReturnType<typeof createBrand>>;
+let acct: string;
+const TODAY = new Date().toISOString().slice(0, 10);
+afterAll(closeDbs);
+
+function fakeAi(answers: string[]): AiClient & { asked: AiRequest[] } {
+  const asked: AiRequest[] = [];
+  return { model: "fake-model", asked, async complete(r) { asked.push(r); return { text: answers.shift() ?? "", model: "fake-model", inputTokens: 100, outputTokens: 20 }; } };
+}
+function fakeSend(): AutopilotSend & { sent: { to: string | null; text: string }[] } {
+  const sent: { to: string | null; text: string }[] = [];
+  const f = (async (p, text) => { sent.push({ to: p.to, text }); return `wamid.out${sent.length}${Date.now()}`; }) as AutopilotSend & { sent: typeof sent };
+  f.sent = sent;
+  return f;
+}
+const access = () => withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, async (tx) => (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!);
+let n = 0;
+async function inbound(from: string, body: string) {
+  const r = await withBrand(db, { brandId: brand.brandId }, (tx) => recordInbound(tx, brand.brandId, acct, { waMessageId: `wamid.ap${++n}`, from, profileName: "Aisyah Rahman", at: new Date(Date.now() + n), type: "text", body, payload: null }));
+  return { brandId: brand.brandId, conversationId: r.conversationId, messageId: r.messageId };
+}
+const msgs = (conv: string) => withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ direction: string; body: string; mika_draft: string | null; status: string }>(
+  "SELECT direction, body, mika_draft, status FROM messages WHERE conversation_id = $1 ORDER BY created_at, id", [conv]));
+
+beforeAll(async () => {
+  db = await makeDb();
+  brand = await createBrand(db, { owner: { email: "owner@ap.test", name: "AP Owner" }, brand: { name: "CIY.Club", slug: "ap-co", headCountry: { code: "MY", name: "Malaysia", callingCode: "60" } } });
+  masterId = crypto.randomUUID();
+  await withBrand(db, { userId: masterId }, async (tx) => {
+    await tx.query("SELECT set_config('app.platform', 'master', true)");
+    await tx.query("INSERT INTO users (id, email, name, platform_role) VALUES ($1, 'admin@ap.test', 'Admin', 'master')", [masterId]);
+  });
+  await changePackage(db, masterId, brand.brandId, "business", "Autopilot tests");
+  acct = await connectNumber(db, masterId, brand.brandId, { displayName: "Parents", phone: "+60 10-000 1111", phoneNumberId: "777000222", wabaId: "888000222" }, "Test number");
+}, 120_000);
+
+describe("Mika autopilot", () => {
+  it("does nothing while autopilot is off", async () => {
+    const ai = fakeAi([]), send = fakeSend();
+    const r = await runAutopilot(db, ai, send, await inbound("60111000001", "Hi"));
+    expect(r).toEqual({ status: "skipped", reason: "autopilot off" });
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("only number managers can switch it on; the switch is audited", async () => {
+    const owner = await access();
+    await expect(withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setAutopilot(tx, { ...owner, isOwner: false, isSuperAdmin: false, grants: [] } as never, acct, true))).rejects.toThrow(/manage/);
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setAutopilot(tx, owner, acct, true));
+    const a = await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => tx.query<{ action: string }>("SELECT action FROM audit_log WHERE entity_id = $1 AND action LIKE 'autopilot%'", [acct]));
+    expect(a.map((x) => x.action)).toEqual(["autopilot_on"]);
+  });
+
+  it("introduces herself as Mika the first time, answers, and is counted", async () => {
+    const ai = fakeAi([JSON.stringify({ reply: "Hi Aisyah! I'm Mika, CIY.Club's virtual assistant. Classes are for ages 7 to 17. How old is your child?", handoff: false, reason: "" })]);
+    const send = fakeSend();
+    const m = await inbound("60111000002", "Hi, do you have coding classes?");
+    const r = await runAutopilot(db, ai, send, m);
+    expect(r.status).toBe("sent");
+    expect(ai.asked[0]!.system).toContain(`introduce yourself exactly as "Mika, CIY.Club's virtual assistant"`);
+    expect(send.sent[0]!.to).toBe("60111000002");
+    const rows = await msgs(m.conversationId);
+    expect(rows.at(-1)).toMatchObject({ direction: "out", mika_draft: "autopilot", status: "sent" });
+    // Running again for the same message does nothing: it's no longer the latest.
+    expect((await runAutopilot(db, fakeAi([]), send, m)).status).toBe("skipped");
+    // Next turn: no second introduction.
+    const ai2 = fakeAi([JSON.stringify({ reply: "Great, 9 is a perfect age to start.", handoff: false })]);
+    await runAutopilot(db, ai2, send, await inbound("60111000002", "He is 9"));
+    expect(ai2.asked[0]!.system).toContain("don't greet again");
+    const usage = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ n: number }>("SELECT count(*)::int AS n FROM ai_usage WHERE kind = 'autopilot'"));
+    expect(usage[0]!.n).toBe(2);
+  });
+
+  it("never sends money or grants: a neutral line goes instead and the chat is handed over", async () => {
+    const ai = fakeAi([JSON.stringify({ reply: "The fee is RM 250 a month.", handoff: false })]);
+    const send = fakeSend();
+    const m = await inbound("60111000003", "how much is it?");
+    const r = await runAutopilot(db, ai, send, m);
+    expect(r).toMatchObject({ status: "sent", handoff: true });
+    expect(send.sent[0]!.text).toBe("Thank you! A member of our team will get back to you shortly.");
+    expect(send.sent[0]!.text).not.toMatch(/RM/);
+    // Handed over: Mika stays out until a person has written.
+    const ai2 = fakeAi(["{}"]);
+    expect(await runAutopilot(db, ai2, send, await inbound("60111000003", "hello?"))).toEqual({ status: "skipped", reason: "handed over to the team" });
+    expect(ai2.asked).toHaveLength(0);
+    const note = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ data: { text: string } }>(
+      "SELECT e.data FROM lead_events e JOIN conversations c ON c.lead_id = e.lead_id WHERE c.id = $1 AND e.kind = 'note'", [m.conversationId]));
+    expect(note[0]!.data.text).toMatch(/handed this chat to the team/);
+  });
+
+  it("stays out while a person from the team is active in the chat", async () => {
+    const m = await inbound("60111000004", "Hi");
+    const owner = await access();
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, async (tx) => {
+      const p = await prepareSend(tx, owner, ["MY"], m.conversationId, { kind: "text", body: "Hi! This is the team." });
+      await markSent(tx, brand.brandId, p.messageId, "wamid.human1");
+    });
+    const ai = fakeAi(["{}"]);
+    expect(await runAutopilot(db, ai, fakeSend(), await inbound("60111000004", "ok thanks"))).toEqual({ status: "skipped", reason: "team active in this chat" });
+  });
+
+  it("Mika's own handoff choice (asks for a person) is respected", async () => {
+    const ai = fakeAi([JSON.stringify({ reply: "Sure, a member of our team will call you shortly.", handoff: true, reason: "asked for a call" })]);
+    const m = await inbound("60111000005", "can someone call me?");
+    expect(await runAutopilot(db, ai, fakeSend(), m)).toMatchObject({ status: "sent", handoff: true });
+    const c = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ mika_handoff_reason: string }>("SELECT mika_handoff_reason FROM conversations WHERE id = $1", [m.conversationId]));
+    expect(c[0]!.mika_handoff_reason).toBe("asked for a call");
+  });
+});

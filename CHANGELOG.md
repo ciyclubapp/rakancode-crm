@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Mika autopilot
+
+- A per-number switch lets Mika answer WhatsApp leads herself, with hand-over to the team, the money and grant guard, and a daily cap per chat (migration 0026).
+
 ## 14 Dec 2026: Connect WhatsApp
 
 - Brands connect their own official numbers in Settings → WhatsApp numbers with Meta's Embedded Signup. Tokens and PINs are stored sealed (migration 0025, `WHATSAPP_TOKEN_KEY`). Sends use the brand's own token.

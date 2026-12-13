@@ -3,6 +3,7 @@
 // POST — messages and delivery statuses, signed with the app secret. Unsigned or wrongly signed calls are refused.
 // Meta resends anything that doesn't get a 200 quickly, so a repeated message is harmless (its id is unique).
 import { handleWebhook, parseWebhook, verifySignature } from "@rakancode/core";
+import { autopilotAfter } from "@/lib/autopilot";
 import { database } from "@/lib/db";
 import { appEnv } from "@/lib/env";
 
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
   try { payload = JSON.parse(raw); } catch { return new Response("Bad JSON", { status: 400 }); }
   try {
     const r = await handleWebhook(database(), parseWebhook(payload));
+    autopilotAfter(r.inbound);
     if (r.skipped) console.warn("whatsapp webhook: skipped items for unknown numbers or messages", r);
     return Response.json({ ok: true });
   } catch (e) {

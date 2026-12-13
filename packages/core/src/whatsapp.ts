@@ -54,9 +54,9 @@ export interface InboundMessage {
  * Records a message from a contact. Repeated webhooks are harmless (Meta's message id is unique). A
  * contact without an open lead becomes one through the number's source (same merge rules as forms).
  */
-export async function recordInbound(tx: Tx, brandId: string, channelAccountId: string, m: InboundMessage): Promise<{ conversationId: string; leadId: string | null; duplicate: boolean }> {
-  const dup = (await tx.query<{ conversation_id: string }>("SELECT conversation_id FROM messages WHERE wa_message_id = $1", [m.waMessageId]))[0];
-  if (dup) return { conversationId: dup.conversation_id, leadId: null, duplicate: true };
+export async function recordInbound(tx: Tx, brandId: string, channelAccountId: string, m: InboundMessage): Promise<{ conversationId: string; leadId: string | null; duplicate: boolean; messageId: string }> {
+  const dup = (await tx.query<{ conversation_id: string; id: string }>("SELECT conversation_id, id FROM messages WHERE wa_message_id = $1", [m.waMessageId]))[0];
+  if (dup) return { conversationId: dup.conversation_id, leadId: null, duplicate: true, messageId: dup.id };
   const acct = (await tx.query<{ source_id: string | null }>("SELECT source_id FROM channel_accounts WHERE brand_id = $1 AND id = $2", [brandId, channelAccountId]))[0];
   if (!acct) throw new ChannelError("Unknown number");
   const phone = m.from.replace(/\D/g, "") || null;
@@ -89,10 +89,11 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
       fields: { enquiry: m.body.slice(0, 1000) } }, { type: "system", id: `whatsapp:${channelAccountId}` });
     leadId = r.leadId;
   }
+  const messageId = crypto.randomUUID();
   await tx.query(
-    `INSERT INTO messages (brand_id, conversation_id, direction, type, body, payload, wa_message_id, status, created_at)
-     VALUES ($1, $2, 'in', $3, $4, $5::text::jsonb, $6, 'received', $7)`,
-    [brandId, conv.id, m.type, m.body, JSON.stringify(m.payload ?? null), m.waMessageId, m.at.toISOString()]);
+    `INSERT INTO messages (id, brand_id, conversation_id, direction, type, body, payload, wa_message_id, status, created_at)
+     VALUES ($8, $1, $2, 'in', $3, $4, $5::text::jsonb, $6, 'received', $7)`,
+    [brandId, conv.id, m.type, m.body, JSON.stringify(m.payload ?? null), m.waMessageId, m.at.toISOString(), messageId]);
   await tx.query(
     `UPDATE conversations SET lead_id = coalesce($3, lead_id), contact_name = coalesce($4, contact_name),
             last_message_at = greatest(last_message_at, $5), last_inbound_at = greatest(coalesce(last_inbound_at, $5), $5),
@@ -101,8 +102,11 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
   if (leadId) await tx.query(
     `UPDATE leads SET last_activity_at = now(), whatsapp_user_id = coalesce(whatsapp_user_id, $3), whatsapp_username = coalesce($4, whatsapp_username)
       WHERE brand_id = $1 AND id = $2`, [brandId, leadId, userId, m.username ?? null]);
-  return { conversationId: conv.id, leadId, duplicate: false };
+  return { conversationId: conv.id, leadId, duplicate: false, messageId };
 }
+
+/** A new message from a lead, for Mika's autopilot to consider. */
+export interface NewInbound { brandId: string; conversationId: string; messageId: string }
 
 /**
  * Meta tells us when a person's user ID changes (a system message). Their conversation and lead follow the
@@ -185,7 +189,7 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
     [id, access.brandId, conversationId, out.kind, out.kind === "text" ? out.body.trim() : out.preview, out.kind === "template" ? out.name : null,
      JSON.stringify(out.kind === "template" ? { language: out.language, params: out.params } : null), access.membershipId,
      out.kind === "text" ? out.mikaDraft ?? null : null]);
-  await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0 WHERE brand_id = $1 AND id = $2",
+  await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0, mika_handoff_at = NULL WHERE brand_id = $1 AND id = $2",
     [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
   if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);
   return { messageId: id, to: c.contact_phone, recipient: c.contact_phone ? null : c.contact_user_id, phoneNumberId: c.phone_number_id, wabaId: c.waba_id, kind: c.kind, channelAccountId: c.channel_account_id };
@@ -242,13 +246,18 @@ export async function openConversation(tx: Tx, access: AccessContext, allCountri
         WHERE c.brand_id = $1 AND c.id = $2 AND ${leadScope(access, allCountries, 3).sql}`, [access.brandId, conversationId, ...leadScope(access, allCountries, 3).params]))[0];
   if (!conv) return null;
   const messages = await tx.query<ThreadMessage>(
-    `SELECT msg.id, msg.direction, msg.type, msg.body, msg.template_name, msg.status, msg.error, msg.created_at, coalesce(mm.full_name, uu.name) AS sender
+    `SELECT msg.id, msg.direction, msg.type, msg.body, msg.template_name, msg.status, msg.error, msg.created_at,
+            CASE WHEN msg.mika_draft = 'autopilot' THEN 'Mika (autopilot)' ELSE coalesce(mm.full_name, uu.name) END AS sender
        FROM messages msg LEFT JOIN memberships mm ON mm.id = msg.sent_by LEFT JOIN users uu ON uu.id = mm.user_id
       WHERE msg.brand_id = $1 AND msg.conversation_id = $2 ORDER BY msg.created_at, msg.id LIMIT 500`, [access.brandId, conversationId]);
   if (conv.unread) await tx.query("UPDATE conversations SET unread = 0 WHERE brand_id = $1 AND id = $2", [access.brandId, conversationId]);
   // A number linked by QR has no 24-hour window and no templates: it writes like a phone.
   const linked = conv.number_kind === "whatsapp_linked";
-  return { conversation: conv, messages, windowOpen: linked || windowOpen(conv.last_inbound_at), linked };
+  const mika = (await tx.query<{ autopilot: boolean; handoff_at: string | null; handoff_reason: string | null }>(
+    `SELECT a.mika_autopilot AS autopilot, c.mika_handoff_at AS handoff_at, c.mika_handoff_reason AS handoff_reason
+       FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id WHERE c.brand_id = $1 AND c.id = $2`, [access.brandId, conversationId]))[0]
+    ?? { autopilot: false, handoff_at: null, handoff_reason: null };
+  return { conversation: conv, messages, windowOpen: linked || windowOpen(conv.last_inbound_at), linked, mika };
 }
 
 /**
@@ -278,8 +287,8 @@ export async function startConversation(tx: Tx, access: AccessContext, allCountr
 }
 
 /** The brand's active WhatsApp numbers. */
-export async function listNumbers(tx: Tx, brandId: string): Promise<{ id: string; display_name: string; phone: string; waba_id: string | null; phone_number_id: string | null; status: string; kind: string; link_state: string | null }[]> {
-  return tx.query("SELECT id, display_name, phone, waba_id, phone_number_id, status, kind, link_state FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]);
+export async function listNumbers(tx: Tx, brandId: string): Promise<{ id: string; display_name: string; phone: string; waba_id: string | null; phone_number_id: string | null; status: string; kind: string; link_state: string | null; mika_autopilot: boolean }[]> {
+  return tx.query("SELECT id, display_name, phone, waba_id, phone_number_id, status, kind, link_state, mika_autopilot FROM channel_accounts WHERE brand_id = $1 ORDER BY created_at", [brandId]);
 }
 
 /** The conversation for a lead, if any (for the lead page). */
@@ -298,13 +307,14 @@ export async function brandForWaMessage(tx: Tx, waMessageId: string): Promise<st
 }
 
 /** Handles one parsed webhook: every message and status lands in its brand; unknown numbers are skipped. */
-export async function handleWebhook(db: Database, parsed: { messages: WebhookMessage[]; statuses: WebhookStatus[]; userIdChanges?: WebhookUserIdChange[] }): Promise<{ messages: number; statuses: number; skipped: number }> {
+export async function handleWebhook(db: Database, parsed: { messages: WebhookMessage[]; statuses: WebhookStatus[]; userIdChanges?: WebhookUserIdChange[] }): Promise<{ messages: number; statuses: number; skipped: number; inbound: NewInbound[] }> {
   let messages = 0, statuses = 0, skipped = 0;
+  const inbound: NewInbound[] = [];
   for (const m of parsed.messages) {
     const ch = await withBrand(db, {}, (tx) => channelForPhoneNumberId(tx, m.phoneNumberId));
     if (!ch) { skipped++; continue; }
     const r = await withBrand(db, { brandId: ch.brandId }, (tx) => recordInbound(tx, ch.brandId, ch.channelAccountId, m));
-    if (!r.duplicate) messages++;
+    if (!r.duplicate) { messages++; inbound.push({ brandId: ch.brandId, conversationId: r.conversationId, messageId: r.messageId }); }
   }
   for (const c of parsed.userIdChanges ?? []) {
     const ch = await withBrand(db, {}, (tx) => channelForPhoneNumberId(tx, c.phoneNumberId));
@@ -316,7 +326,7 @@ export async function handleWebhook(db: Database, parsed: { messages: WebhookMes
     if (!brandId) { skipped++; continue; }
     if (await withBrand(db, { brandId }, (tx) => recordStatus(tx, brandId, s))) statuses++;
   }
-  return { messages, statuses, skipped };
+  return { messages, statuses, skipped, inbound };
 }
 
 /** Master Admin: a brand's numbers and pipelines, for the console. */

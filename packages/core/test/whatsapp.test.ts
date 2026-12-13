@@ -174,8 +174,9 @@ describe("webhook end to end", () => {
     const hook = (pnid: string, msgs: unknown[], statuses: unknown[] = []) => parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
       metadata: { phone_number_id: pnid }, contacts: [{ wa_id: "60155550000", profile: { name: "Webhook Person" } }], messages: msgs, statuses } }] }] });
     const r = await handleWebhook(db, hook("1453420137859040", [{ from: "60155550000", id: "wamid.hook1", timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: "From the webhook" } }]));
-    expect(r).toEqual({ messages: 1, statuses: 0, skipped: 0 });
-    expect(await handleWebhook(db, hook("1453420137859040", [{ from: "60155550000", id: "wamid.hook1", timestamp: "1", type: "text", text: { body: "again" } }]))).toEqual({ messages: 0, statuses: 0, skipped: 0 });
+    expect(r).toMatchObject({ messages: 1, statuses: 0, skipped: 0 });
+    expect(r.inbound).toHaveLength(1);
+    expect(await handleWebhook(db, hook("1453420137859040", [{ from: "60155550000", id: "wamid.hook1", timestamp: "1", type: "text", text: { body: "again" } }]))).toMatchObject({ messages: 0, statuses: 0, skipped: 0, inbound: [] });
     expect((await handleWebhook(db, hook("000000000", [{ from: "60155550000", id: "wamid.other", timestamp: "1", type: "text", text: { body: "x" } }]))).skipped).toBe(1);
     expect((await handleWebhook(db, hook("1453420137859040", [], [{ id: "wamid.out1", status: "failed", timestamp: "1", errors: [{ code: 131026 }] }]))).statuses).toBe(1);
     const otherSees = await withBrand(db, { brandId: other.brandId, userId: other.ownerId }, (tx) => tx.query("SELECT 1 FROM messages"));

@@ -3,7 +3,7 @@
 // numbers" add numbers to link by QR, link and unlink them. Every action is in the brand's audit log.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { withBrand, brandAddLinkedNumber, brandLinkedNumber, connectWithEmbeddedSignup, ChannelError, GatewayError, MetaError, type LinkMethod } from "@rakancode/core";
+import { withBrand, brandAddLinkedNumber, brandLinkedNumber, connectWithEmbeddedSignup, setAutopilot, MikaUnavailable, ChannelError, GatewayError, MetaError, type LinkMethod } from "@rakancode/core";
 import { appEnv } from "@/lib/env";
 import { embeddedSignupSettings } from "@/lib/whatsapp";
 import { database } from "@/lib/db";
@@ -114,4 +114,19 @@ export async function connectOfficialNumberAction(input: { code: string; wabaId:
   }
   revalidatePath("/settings");
   return { ok: true, message: "Connected. New chats on this number now arrive in the Inbox." };
+}
+
+/** Mika autopilot on or off for one number (decision 0008, "Autopilot"). */
+export async function setAutopilotAction(accountId: string, on: boolean): Promise<{ ok: boolean; message?: string }> {
+  let c;
+  try { c = await requireWritableContext(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
+  if (on && !appEnv().ANTHROPIC_API_KEY) return { ok: false, message: "Mika isn't switched on on this server yet (the AI key hasn't been added)." };
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => setAutopilot(tx, c.access, accountId, on));
+  } catch (e) {
+    if (e instanceof ChannelError || e instanceof MikaUnavailable) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath("/settings");
+  return { ok: true };
 }

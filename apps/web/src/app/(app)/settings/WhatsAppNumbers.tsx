@@ -4,14 +4,15 @@
 import { useActionState } from "react";
 import { addLinkedNumberAction } from "./whatsapp/actions";
 import { ConnectWhatsApp } from "./ConnectWhatsApp";
+import { AutopilotSwitch } from "./AutopilotSwitch";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 const LINK_LABEL: Record<string, string> = { connected: "Connected", linked: "Linked", pairing: "Waiting for the scan", disconnected: "Reconnecting", logged_out: "Unlinked by the phone: scan again", banned: "Restricted by WhatsApp", wrong_number: "Wrong phone scanned", error: "Problem", unlinked: "Not linked yet" };
 
-export interface NumberView { id: string; display_name: string; phone: string; status: string; kind: string; link_state: string | null }
+export interface NumberView { id: string; display_name: string; phone: string; status: string; kind: string; link_state: string | null; mika_autopilot: boolean }
 
-export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink, signup }: { numbers: NumberView[]; pipelines: { key: string; name: string }[]; canManage: boolean; canLink: boolean;
-  signup: { appId: string; configId: string; graphVersion: string } | null }) {
+export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink, signup, autopilot }: { numbers: NumberView[]; pipelines: { key: string; name: string }[]; canManage: boolean; canLink: boolean;
+  signup: { appId: string; configId: string; graphVersion: string } | null; autopilot: boolean }) {
   const [s, action, pending] = useActionState(addLinkedNumberAction, null);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -29,6 +30,7 @@ export function WhatsAppNumbers({ numbers, pipelines, canManage, canLink, signup
               ) : (
                 <><span className="chip plain">Official</span><span className="chip won">{n.status === "active" ? "Connected" : n.status}</span></>
               )}
+              {autopilot && n.status !== "disconnected" ? <AutopilotSwitch accountId={n.id} on={n.mika_autopilot} canChange={canManage} /> : null}
             </li>
           ))}
         </ul>

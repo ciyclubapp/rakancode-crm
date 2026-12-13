@@ -6,7 +6,7 @@ import type { Tx, Database } from "./db";
 import { withPlatform, withBrand, withMaster } from "./db";
 import { audit, type Actor } from "./audit";
 import { addSource, normalisePhone } from "./leads";
-import { recordInbound, recordStatus, brandForWaMessage, ChannelError } from "./whatsapp";
+import { recordInbound, recordStatus, brandForWaMessage, ChannelError, type NewInbound } from "./whatsapp";
 import { brandPackage, hasFeature } from "./packages";
 import type { AccessContext } from "./access";
 import { can } from "./access";
@@ -176,7 +176,7 @@ async function recordFromPhone(tx: Tx, brandId: string, accountId: string, e: Ga
     `INSERT INTO messages (brand_id, conversation_id, direction, type, body, payload, wa_message_id, status, created_at)
      VALUES ($1, $2, 'out', $3, $4, '{"from_phone":true}'::jsonb, $5, 'sent', $6)`,
     [brandId, conv.id, e.type ?? "text", (e.text ?? "").slice(0, 4096), e.message_id, at.toISOString()]);
-  await tx.query("UPDATE conversations SET last_message_at = greatest(last_message_at, $3), last_preview = $4 WHERE brand_id = $1 AND id = $2",
+  await tx.query("UPDATE conversations SET last_message_at = greatest(last_message_at, $3), last_preview = $4, mika_handoff_at = NULL WHERE brand_id = $1 AND id = $2",
     [brandId, conv.id, at.toISOString(), (e.text || e.type || "").slice(0, 120)]);
   if (conv.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [brandId, conv.lead_id]);
   return true;
@@ -186,8 +186,9 @@ async function recordFromPhone(tx: Tx, brandId: string, accountId: string, e: Ga
  * Applies a batch of gateway reports. Repeats are harmless (message ids are unique). Returns the numbers
  * that need a person right away (logged out, banned, wrong phone scanned).
  */
-export async function handleGatewayEvents(db: Database, events: GatewayEvent[]): Promise<{ applied: number; skipped: number; alerts: LinkAlert[] }> {
+export async function handleGatewayEvents(db: Database, events: GatewayEvent[]): Promise<{ applied: number; skipped: number; alerts: LinkAlert[]; inbound: NewInbound[] }> {
   let applied = 0, skipped = 0;
+  const inbound: NewInbound[] = [];
   const alerts: LinkAlert[] = [];
   for (const e of events) {
     if (!e || typeof e.account_id !== "string" || !/^[0-9a-f-]{36}$/.test(e.account_id)) { skipped++; continue; }
@@ -214,7 +215,7 @@ export async function handleGatewayEvents(db: Database, events: GatewayEvent[]):
         waMessageId: e.message_id!, from: phone, profileName: e.push_name || null, at: e.at ? new Date(e.at) : new Date(),
         type: e.type || "text", body: (e.text ?? "").slice(0, 4096), payload: { gateway: true, type: e.type },
       }));
-      if (r.duplicate) skipped++; else applied++;
+      if (r.duplicate) skipped++; else { applied++; inbound.push({ brandId, conversationId: r.conversationId, messageId: r.messageId }); }
     } else if (e.kind === "connection") {
       const state = String(e.state ?? "");
       if (!LINK_STATES.has(state)) { skipped++; continue; }
@@ -240,7 +241,7 @@ export async function handleGatewayEvents(db: Database, events: GatewayEvent[]):
       skipped++;
     }
   }
-  return { applied, skipped, alerts };
+  return { applied, skipped, alerts, inbound };
 }
 
 /** The 5-minute check: numbers down for 10+ minutes that nobody was told about yet. Marks them told. */

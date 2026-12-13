@@ -15,13 +15,14 @@ import { getLead } from "./leadQueries";
 import type { AiClient, AiResult } from "./ai";
 import { moneyOrGrant, parseJsonObject, AiError } from "./ai";
 
-export type MikaKind = "draft" | "summary" | "insight" | "brief";
+export type MikaKind = "draft" | "summary" | "insight" | "brief" | "autopilot";
 export class MikaUnavailable extends Error {}
 
-const FEATURE: Record<MikaKind, string> = { draft: "ai_replies", summary: "ai_replies", insight: "insights", brief: "ai_replies" };
+const FEATURE: Record<MikaKind, string> = { draft: "ai_replies", summary: "ai_replies", insight: "insights", brief: "ai_replies", autopilot: "ai_replies" };
 const LIMIT: Record<MikaKind, { key: string; kinds: MikaKind[] } | null> = {
-  draft: { key: "ai_replies_per_month", kinds: ["draft", "summary"] },
-  summary: { key: "ai_replies_per_month", kinds: ["draft", "summary"] },
+  draft: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
+  summary: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
+  autopilot: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
   insight: { key: "insights_per_month", kinds: ["insight"] },
   brief: null,
 };
@@ -90,9 +91,9 @@ function fmt(at: string | Date, tz: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(at));
 }
 
-interface LeadFacts { name: string; stage: string; pipeline: string; pipelineId: string; source: string | null; country: string; fields: [string, string][]; notes: string[] }
+export interface LeadFacts { name: string; stage: string; pipeline: string; pipelineId: string; source: string | null; country: string; fields: [string, string][]; notes: string[] }
 
-async function leadFacts(tx: Tx, access: AccessContext, allCountries: string[], leadId: string): Promise<LeadFacts | null> {
+export async function leadFacts(tx: Tx, access: AccessContext, allCountries: string[], leadId: string): Promise<LeadFacts | null> {
   // canSeePrices = false: sensitive fields are never shown to Mika.
   const l = await getLead(tx, access, allCountries, leadId, false);
   if (!l) return null;
@@ -106,7 +107,7 @@ async function leadFacts(tx: Tx, access: AccessContext, allCountries: string[], 
   return { name: l.name, stage: l.stage_name, pipeline: l.pipeline_name, pipelineId: l.pipeline_id, source: l.source_name, country: l.country_code, fields, notes };
 }
 
-function factsBlock(f: LeadFacts): string {
+export function factsBlock(f: LeadFacts): string {
   const lines = [`Name: ${f.name || "(not given)"}`, `Pipeline: ${f.pipeline}`, `Stage: ${f.stage}`, `Country: ${f.country}`];
   if (f.source) lines.push(`Came from: ${f.source}`);
   for (const [k, v] of f.fields) lines.push(`${k}: ${v}`);
@@ -114,20 +115,20 @@ function factsBlock(f: LeadFacts): string {
   return lines.join("\n");
 }
 
-function instructionsBlock(brandName: string, ins: MikaInstructions, pipelineId: string): string {
+export function instructionsBlock(brandName: string, ins: MikaInstructions, pipelineId: string): string {
   const p = ins.pipelines.find((x) => x.id === pipelineId);
   const parts = [`<brand_instructions brand="${brandName}">\n${ins.brand || "(none yet)"}\n</brand_instructions>`];
   if (p) parts.push(`<pipeline_instructions pipeline="${p.name}">\n${p.text || "(none yet)"}\n</pipeline_instructions>`);
   return parts.join("\n");
 }
 
-interface ChatLine { direction: "in" | "out"; body: string; type: string; created_at: string; sender: string | null }
+export interface ChatLine { direction: "in" | "out"; body: string; type: string; created_at: string; sender: string | null }
 
-function transcript(lines: ChatLine[], tz: string): string {
+export function transcript(lines: ChatLine[], tz: string): string {
   return lines.map((m) => `[${m.direction === "in" ? "Lead" : `Team${m.sender ? ` · ${m.sender}` : ""}`} ${fmt(m.created_at, tz)}] ${m.body || `(${m.type})`}`).join("\n");
 }
 
-async function brandBasics(tx: Tx, brandId: string): Promise<{ name: string; tz: string }> {
+export async function brandBasics(tx: Tx, brandId: string): Promise<{ name: string; tz: string }> {
   const b = (await tx.query<{ name: string; time_zone: string }>("SELECT name, time_zone FROM brands WHERE id = $1", [brandId]))[0];
   return { name: b?.name ?? "", tz: b?.time_zone ?? "Asia/Kuala_Lumpur" };
 }
