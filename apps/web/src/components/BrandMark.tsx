@@ -17,7 +17,7 @@ export function BrandMark({ name, logo, headerStyle, font, size = "menu" }: Bran
   const px = size === "auth" ? 44 : 36;
   const href = style !== "logo" ? fontHref(font, name) : null;
   const nameEl = (
-    <span className="label" style={{ ...fontStyle(font), fontSize: size === "auth" ? "1.35rem" : "1.1rem", lineHeight: 1.2, overflowWrap: "anywhere" }}>{name}</span>
+    <span className="label" style={{ ...fontStyle(font), color: "var(--brand-name, inherit)", fontSize: size === "auth" ? "1.35rem" : "1.1rem", lineHeight: 1.2, overflowWrap: "anywhere" }}>{name}</span>
   );
   return (
     <span style={{ display: "flex", alignItems: "center", gap: 10, minHeight: px, minWidth: 0 }} aria-label={name}>

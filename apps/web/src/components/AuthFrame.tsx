@@ -10,7 +10,7 @@ export async function AuthFrame({ children }: { children: ReactNode }) {
   const name = look?.name ?? "Rakancode";
   return (
     <main className="auth">
-      <BrandColours accent={look?.accentColor ?? null} />
+      <BrandColours accent={look?.accentColor ?? null} nameColor={look?.nameColor ?? null} />
       <div className="auth-brand">
         {look ? <BrandMark name={name} logo={look.logo} headerStyle={look.headerStyle} font={look.nameFont} size="auth" />
           : <BrandMark name={name} logo={null} size="auth" />}

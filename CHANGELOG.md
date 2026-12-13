@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Sign-in heading back, brand name colour
+
+- Sign-in heading per brand is back in Settings → Brand (empty means "Sign in to CRM System").
+- Brand name colour (migration 0018): normal text, the brand colour, a preset or any colour; shown in the menu and on the sign-in pages at the brand's address, lightened in the dark theme so it stays readable.
+
 ## Unreleased: Brand header, font and browser icon
 
 - Settings → Brand (migration 0016): choose what shows at the top (logo and name, logo only at its own shape, or name only), a font for the brand name (12 Google Fonts, loaded only for the letters of the name), and a browser icon (cut to a 64 px square PNG; the logo is used when there's none). Applies to the menu, the sign-in pages at the brand's address and the browser tab.
