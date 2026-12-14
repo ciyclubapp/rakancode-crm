@@ -189,15 +189,14 @@ async function recordFromPhone(tx: Tx, brandId: string, accountId: string, e: Ga
 export async function handleGatewayEvents(db: Database, events: GatewayEvent[]): Promise<{ applied: number; skipped: number; alerts: LinkAlert[]; inbound: NewInbound[] }> {
   let applied = 0, skipped = 0;
   const inbound: NewInbound[] = [];
+  const receipts: { id: string; status: string; at: Date }[] = [];
   const alerts: LinkAlert[] = [];
   for (const e of events) {
     if (!e || typeof e.account_id !== "string" || !/^[0-9a-f-]{36}$/.test(e.account_id)) { skipped++; continue; }
     if (e.kind === "receipt") {
-      for (const id of e.message_ids ?? []) {
-        const brandId = await withBrand(db, {}, (tx) => brandForWaMessage(tx, id));
-        if (!brandId) { skipped++; continue; }
-        if (await withBrand(db, { brandId }, (tx) => recordStatus(tx, brandId, { waMessageId: id, status: e.status ?? "", at: e.at ? new Date(e.at) : new Date() }))) applied++;
-      }
+      // Collected and applied together after the loop: one database round per brand, not two per message
+      // (a read receipt can name dozens of messages, and the gateway waits for the answer).
+      for (const id of e.message_ids ?? []) receipts.push({ id, status: e.status ?? "", at: e.at ? new Date(e.at) : new Date() });
       continue;
     }
     const acct = (await withBrand(db, {}, (tx) => tx.query<{ brand_id: string; phone: string; status: string }>("SELECT * FROM linked_account($1)", [e.account_id])))[0];
@@ -239,6 +238,26 @@ export async function handleGatewayEvents(db: Database, events: GatewayEvent[]):
       }
     } else {
       skipped++;
+    }
+  }
+  if (receipts.length) {
+    const ids = [...new Set(receipts.map((r) => r.id))].slice(0, 2000);
+    const owners = await withBrand(db, {}, (tx) => tx.query<{ id: string; b: string | null }>(
+      "SELECT id, brand_for_wa_message(id) AS b FROM unnest($1::text[]) AS id", [ids]));
+    const byBrand = new Map<string, typeof receipts>();
+    const brandOf = new Map(owners.map((o) => [o.id, o.b]));
+    for (const r of receipts) {
+      const b = brandOf.get(r.id);
+      if (!b) { skipped++; continue; }
+      if (!byBrand.has(b)) byBrand.set(b, []);
+      byBrand.get(b)!.push(r);
+    }
+    for (const [brandId, list] of byBrand) {
+      applied += await withBrand(db, { brandId }, async (tx) => {
+        let n = 0;
+        for (const r of list) if (await recordStatus(tx, brandId, { waMessageId: r.id, status: r.status, at: r.at })) n++;
+        return n;
+      });
     }
   }
   return { applied, skipped, alerts, inbound };

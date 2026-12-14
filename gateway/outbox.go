@@ -50,7 +50,7 @@ type Outbox struct {
 }
 
 func NewOutbox(db *sql.DB, url, secret string) *Outbox {
-	return &Outbox{db: db, url: url, secret: secret, client: &http.Client{Timeout: 20 * time.Second}, wake: make(chan struct{}, 1)}
+	return &Outbox{db: db, url: url, secret: secret, client: &http.Client{Timeout: 60 * time.Second}, wake: make(chan struct{}, 1)}
 }
 
 // Add stores an event and wakes the sender.
@@ -101,6 +101,9 @@ func (o *Outbox) Run(ctx context.Context) {
 	}
 }
 
+// maxAttempts: tries before an event is given up (with 5-minute gaps at most, about 2 hours).
+const maxAttempts = 30
+
 // pending reports whether events are still waiting (e.g. the CRM was unreachable).
 func (o *Outbox) pending(ctx context.Context) bool {
 	var n int
@@ -112,7 +115,7 @@ func (o *Outbox) pending(ctx context.Context) bool {
 
 // flush sends one batch; true when it sent a full batch and more may be waiting.
 func (o *Outbox) flush(ctx context.Context) bool {
-	rows, err := o.db.QueryContext(ctx, "SELECT id, body FROM rc_outbox WHERE next_at <= now() ORDER BY id LIMIT 50")
+	rows, err := o.db.QueryContext(ctx, "SELECT id, body FROM rc_outbox WHERE next_at <= now() ORDER BY id LIMIT 20")
 	if err != nil {
 		return false
 	}
@@ -135,10 +138,17 @@ func (o *Outbox) flush(ctx context.Context) bool {
 		_, _ = o.db.ExecContext(ctx, `UPDATE rc_outbox SET attempts = attempts + 1, last_error = $2,
 		  next_at = now() + make_interval(secs => least(300, power(2, attempts + 1)))
 		  WHERE id = ANY($1)`, int64Array(ids), err.Error())
+		// An event the CRM keeps refusing must not be retried for ever (about 2 hours of tries): drop it.
+		var dropped int
+		_ = o.db.QueryRowContext(ctx, `WITH d AS (DELETE FROM rc_outbox WHERE id = ANY($1) AND attempts >= $2 RETURNING 1) SELECT count(*) FROM d`,
+			int64Array(ids), maxAttempts).Scan(&dropped)
+		if dropped > 0 {
+			log.Printf("gateway: outbox: dropped %d events after %d tries", dropped, maxAttempts)
+		}
 		return false
 	}
 	_, _ = o.db.ExecContext(ctx, "DELETE FROM rc_outbox WHERE id = ANY($1)", int64Array(ids))
-	return len(ids) == 50
+	return len(ids) == 20
 }
 
 func (o *Outbox) post(ctx context.Context, events []json.RawMessage) error {
