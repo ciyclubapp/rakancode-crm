@@ -15,7 +15,7 @@ export default async function Handoffs({ searchParams }: { searchParams: Promise
   const items: QueueItem[] = rows.map((r) => ({
     id: r.id, kind: r.kind, status: r.status, reason: r.reason, createdAt: new Date(r.created_at).toISOString(), dueAt: r.due_at ? new Date(r.due_at).toISOString() : null,
     attempt: r.attempt, leadId: r.lead_id, leadName: r.lead_name, pipeline: r.pipeline, unitName: r.unit_name, takenBy: r.taken_by_name,
-    conversationId: r.conversation_id, closedAt: r.closed_at ? new Date(r.closed_at).toISOString() : null,
+    conversationId: r.conversation_id, closedAt: r.closed_at ? new Date(r.closed_at).toISOString() : null, forNames: r.for_names ?? [],
   }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900 }}>

@@ -102,6 +102,8 @@ describe("Give to someone", () => {
     // Rosy sees it waiting in her queue, the lead is in Licensing and hers, and she can take it.
     const q = await as(rosy.user.id, (tx, a) => listHandoffs(tx, a, ["MY"], "open"));
     expect(q.map((x) => [x.id, x.status])).toEqual([[h.handoffId, "waiting"]]);
+    expect(q[0]!.for_names).toEqual(["Name of rosy@ho.test"]);
+    expect(q[0]!.reason).toBe("Given by HO Owner to Name of rosy@ho.test: please call her");
     const l = await withBrand(db, { brandId: b.brandId }, (tx) => tx.query<{ pipeline_id: string; o: string }>("SELECT pipeline_id, owner_membership_id AS o FROM leads WHERE id = $1", [lead]));
     expect(l[0]).toEqual({ pipeline_id: other, o: rosy.membershipId });
     await as(rosy.user.id, (tx, a) => takeHandoff(tx, a, ["MY"], h.handoffId));

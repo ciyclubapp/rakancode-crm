@@ -8,7 +8,7 @@ import { GiveLead } from "./GiveLead";
 
 export interface QueueItem {
   id: string; kind: "mika" | "branch"; status: string; reason: string; createdAt: string; dueAt: string | null; attempt: number;
-  leadId: string; leadName: string; pipeline: string; unitName: string | null; takenBy: string | null; conversationId: string | null; closedAt: string | null;
+  leadId: string; leadName: string; pipeline: string; unitName: string | null; takenBy: string | null; conversationId: string | null; closedAt: string | null; forNames: string[];
 }
 
 function ago(ms: number): string {
@@ -57,8 +57,8 @@ export function Queue({ items, closed, highlight, canGive }: { items: QueueItem[
               <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                 {closed ? `${STATUS[h.status]} ${h.closedAt ? ago(now - new Date(h.closedAt).getTime()) + " ago" : ""}${h.takenBy ? ` · ${h.takenBy}` : ""}`
                   : h.status === "taken" ? `Taken by ${h.takenBy ?? "someone"} · waiting ${ago(now - new Date(h.createdAt).getTime())}`
-                  : h.kind === "branch" && left !== null ? (late ? "Time's up: moving to the next branch" : `${ago(left)} left for the branch to take it`)
-                  : `Waiting ${ago(now - new Date(h.createdAt).getTime())}`}
+                  : h.kind === "branch" && left !== null ? (h.forNames.length && h.forNames.length <= 3 ? `For ${h.forNames.join(", ")} · ` : "") + (late ? "Time's up: moving to the next branch" : `${ago(left)} left for the branch to take it`)
+                  : `Waiting${h.forNames.length && h.forNames.length <= 3 ? ` for ${h.forNames.join(", ")}` : ""} · ${ago(now - new Date(h.createdAt).getTime())}`}
               </div>
               {msg[h.id] ? <p className="error" role="alert" style={{ margin: "4px 0 0", fontSize: 13 }}>{msg[h.id]}</p> : null}
             </div>

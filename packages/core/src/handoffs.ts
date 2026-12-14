@@ -224,6 +224,8 @@ export async function dueHandoffs(db: Database, at = new Date()): Promise<{ bran
 export interface HandoffRow {
   id: string; kind: HandoffKind; status: string; reason: string; created_at: string; due_at: string | null; attempt: number;
   lead_id: string; lead_name: string; pipeline: string; unit_name: string | null; taken_by_name: string | null; conversation_id: string | null; closed_at: string | null;
+  /** Who it waits for: the people alerted (e.g. the person it was given to). */
+  for_names: string[];
 }
 
 /** The queue for a person: hand-offs on leads they can see. open = waiting or taken; else the last 7 days of closed ones. */
@@ -233,6 +235,7 @@ export async function listHandoffs(tx: Tx, access: AccessContext, allCountries: 
     `SELECT h.id, h.kind, h.status, h.reason, h.created_at, h.due_at, h.attempt, h.closed_at, h.lead_id,
             coalesce(nullif(l.name, ''), l.phone, 'A lead') AS lead_name, p.name AS pipeline, u.name AS unit_name,
             coalesce(tm.full_name, tu.name) AS taken_by_name,
+            coalesce((SELECT array_agg(coalesce(nm.full_name, nu.name) ORDER BY 1) FROM memberships nm JOIN users nu ON nu.id = nm.user_id WHERE nm.id = ANY(h.notify)), '{}') AS for_names,
             coalesce(h.conversation_id, (SELECT c.id FROM conversations c WHERE c.brand_id = h.brand_id AND c.lead_id = h.lead_id ORDER BY c.last_message_at DESC NULLS LAST LIMIT 1)) AS conversation_id
        FROM handoffs h JOIN leads l ON l.id = h.lead_id JOIN pipelines p ON p.id = l.pipeline_id
        LEFT JOIN units u ON u.id = h.unit_id
@@ -338,10 +341,10 @@ export async function giveLead(tx: Tx, access: AccessContext, allCountries: stri
   const open = (await tx.query<{ id: string }>(
     `UPDATE handoffs SET status = 'waiting', taken_by = NULL, taken_at = NULL, notify = ARRAY[$3::uuid], reason = left($4, 300)
       WHERE brand_id = $1 AND lead_id = $2 AND status IN ('waiting', 'taken') RETURNING id`,
-    [access.brandId, leadId, membershipId, note.trim() || `Given by ${me}`]))[0];
+    [access.brandId, leadId, membershipId, `Given by ${me} to ${choice.name}${note.trim() ? `: ${note.trim()}` : ""}`]))[0];
   const id = open?.id ?? (await tx.query<{ id: string }>(
     `INSERT INTO handoffs (brand_id, lead_id, kind, handed_by, reason, notify) VALUES ($1, $2, 'mika', $3, left($4, 300), ARRAY[$5::uuid]) RETURNING id`,
-    [access.brandId, leadId, access.membershipId, note.trim() || `Given by ${me}`, membershipId]))[0]!.id;
+    [access.brandId, leadId, access.membershipId, `Given by ${me} to ${choice.name}${note.trim() ? `: ${note.trim()}` : ""}`, membershipId]))[0]!.id;
   await audit(tx, access.brandId, actor, { entity: "handoff", entityId: id, action: "give", newValue: { to: membershipId } });
   const info = (await leadInfo(tx, access.brandId, leadId))!;
   const to = await tx.query<HandoffRecipient>(`SELECT m.id AS "membershipId", coalesce(m.full_name, u.name) AS name, u.email, m.mobile FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.id = $1`, [membershipId]);
