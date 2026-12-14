@@ -100,3 +100,19 @@ export function linkAlertEmail(brand: EmailBrand, a: { brandName: string; displa
       "Messages sent from the CRM to this number's chats fail until it is back."),
   };
 }
+
+/** Hand-offs (decision 0010): Mika handed a chat to a person, a lead was passed to a branch, or came back to HQ. */
+export function handoffEmail(brand: EmailBrand, a: { kind: "mika" | "branch" | "returned"; leadName: string; reason: string; unitName: string | null; minutes: number | null; name: string }, url: string) {
+  const title = a.kind === "mika" ? `Mika handed ${a.leadName} to you`
+    : a.kind === "branch" ? `New lead for ${a.unitName}: ${a.leadName}`
+    : `${a.leadName} is back with HQ`;
+  const line = a.kind === "mika" ? `Mika needs a person to reply to ${a.leadName}${a.reason ? `: ${a.reason}` : ""}.`
+    : a.kind === "branch" ? `${a.leadName} has been passed to ${a.unitName}${a.reason ? ` (${a.reason})` : ""}. Take it or reply within ${a.minutes} minutes, or it moves to the next branch.`
+    : `${a.leadName} wasn't taken by any branch in time (${a.reason}), so it's back with you at HQ.`;
+  return {
+    subject: title,
+    text: `Hi ${a.name},\n\n${line}\n\n${url}`,
+    html: layout(brand, title, `<p style="margin:0 0 10px">Hi ${esc(a.name)},</p><p style="margin:0">${esc(line)}</p>`,
+      { label: a.kind === "branch" ? "Take it" : "Open the hand-off", url }, "You get this because you look after this lead or its pipeline."),
+  };
+}

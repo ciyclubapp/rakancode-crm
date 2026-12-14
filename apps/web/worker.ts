@@ -49,6 +49,11 @@ function internal(env: Env, ctx: Ctx, path: string, label: string) {
 export default {
   fetch: handler.fetch,
   async scheduled(controller: { cron: string }, env: Env, ctx: Ctx) {
+    // Every minute: branch hand-offs whose clock ran out move on (decision 0010).
+    if (controller.cron === "* * * * *") {
+      internal(env, ctx, "/api/cron/handoffs", "hand-off timer");
+      return;
+    }
     if (controller.cron === "30 * * * *") {
       internal(env, ctx, "/api/cron/morning-brief", "morning brief run");
       return;

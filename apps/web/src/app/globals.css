@@ -168,3 +168,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .ins-bar .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-bar .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .chip.warn { background: #FEE2E2; color: #991B1B; }
+/* Menu counts (hand-offs waiting). */
+.nav a { position: relative; }
+.nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #DC2626; color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.shell[data-menu="collapsed"] .nav-badge { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+@media (max-width: 760px) { .nav-badge { position: absolute; top: 2px; right: 50%; transform: translateX(18px); margin: 0; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; } }

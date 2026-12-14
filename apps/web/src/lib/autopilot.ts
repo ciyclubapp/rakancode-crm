@@ -8,6 +8,7 @@ import { mikaAi } from "./ai";
 import { gatewayApi } from "./gateway";
 import { whatsappApiFor } from "./whatsapp";
 import { appEnv } from "./env";
+import { sendHandoffAlerts } from "./handoffAlerts";
 
 const WAIT_MS = 8000;
 
@@ -39,6 +40,7 @@ export function autopilotAfter(inbound: NewInbound[]): void {
       try {
         const r = await runAutopilot(database(), ai, sender(m.brandId), m);
         if (r.status === "failed") console.warn("mika autopilot failed", r.reason);
+        else if (r.alert) await sendHandoffAlerts([r.alert]);
       } catch (e) {
         console.error("mika autopilot error", e instanceof Error ? e.message : String(e));
       }

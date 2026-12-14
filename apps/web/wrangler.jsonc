@@ -41,7 +41,7 @@
       // Mika's morning brief: every hour at :30 the Worker sends the briefs of people for whom it is 8:30
       // in their brand's time zone (worker.ts → /api/cron/morning-brief).
       // Every 5 minutes: keep the WhatsApp gateway awake and alert HQ about numbers down 10+ minutes.
-      "triggers": { "crons": ["30 * * * *", "*/5 * * * *"] },
+      "triggers": { "crons": ["30 * * * *", "*/5 * * * *", "* * * * *"] },
       // The WhatsApp gateway for numbers linked by QR (decision 0009): Go, built from gateway/Dockerfile,
       // one small always-on instance. Containers need the Workers Paid plan.
       "containers": [{

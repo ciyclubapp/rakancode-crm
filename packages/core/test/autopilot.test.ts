@@ -167,13 +167,16 @@ describe("Mika autopilot", () => {
     expect((await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).status).toBe("sent");
     const ai3 = fakeAi([ok]);
     const m3 = await inbound("60111000011", away);
-    expect(await runAutopilot(db, ai3, s1, m3)).toEqual({ status: "skipped", reason: "auto-responder: handed over" });
+    expect(await runAutopilot(db, ai3, s1, m3)).toMatchObject({ status: "skipped", reason: "auto-responder: handed over" });
     expect(ai3.asked).toHaveLength(0);          // known pattern: no AI call needed
     expect(s1.sent).toHaveLength(2);            // nothing sent the third time
     const c = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ mika_handoff_at: string | null; mika_auto_replies: number }>(
       "SELECT mika_handoff_at, mika_auto_replies FROM conversations WHERE id = $1", [m3.conversationId]));
     expect(c[0]!.mika_handoff_at).not.toBeNull();
     expect(c[0]!.mika_auto_replies).toBe(3);
+    // The hand-over is in the queue.
+    const q = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ kind: string; status: string }>("SELECT kind, status FROM handoffs h JOIN conversations c ON c.lead_id = h.lead_id WHERE c.id = $1", [m3.conversationId]));
+    expect(q).toEqual([{ kind: "mika", status: "waiting" }]);
     // Handed over: further auto-replies are ignored.
     expect(await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).toEqual({ status: "skipped", reason: "handed over to the team" });
   });
@@ -183,7 +186,7 @@ describe("Mika autopilot", () => {
     const s = fakeSend();
     await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Hi there! Kak Ani sedang bercuti 🌴"));
     await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Hi there! Kak Ani sedang bercuti 🌴 sampai Isnin"));
-    expect(await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Kak Ani on leave, back Monday"))).toEqual({ status: "skipped", reason: "auto-responder: handed over" });
+    expect(await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Kak Ani on leave, back Monday"))).toMatchObject({ status: "skipped", reason: "auto-responder: handed over" });
     expect(s.sent).toHaveLength(2);
   });
 

@@ -27,6 +27,7 @@ import {
 } from "./mika";
 import { markSent, markFailed, ChannelError } from "./whatsapp";
 import { can } from "./access";
+import { openMikaHandoff, type HandoffAlert } from "./handoffs";
 import { leadScope } from "./leadQueries";
 
 const MIKA: Actor = { type: "ai", id: "mika-autopilot" };
@@ -52,8 +53,8 @@ export function looksAutomatic(text: string, earlier: string[]): boolean {
 export type AutopilotSend = (p: { kind: string; channelAccountId: string; phoneNumberId: string | null; wabaId: string | null; to: string | null; recipient: string | null }, text: string) => Promise<string>;
 
 export type AutopilotOutcome =
-  | { status: "sent"; messageId: string; handoff: boolean }
-  | { status: "skipped"; reason: string }
+  | { status: "sent"; messageId: string; handoff: boolean; alert?: HandoffAlert | null }
+  | { status: "skipped"; reason: string; alert?: HandoffAlert | null }
   | { status: "failed"; reason: string };
 
 interface ConvRow {
@@ -184,11 +185,11 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
       [brandId, conversationId, why.slice(0, 300)]);
     await addNote(tx, brandId, ctx.conv.lead_id!, `Mika handed this chat to the team: ${why}.`, MIKA);
     await audit(tx, brandId, MIKA, { entity: "conversation", entityId: conversationId, action: "autopilot_handoff", newValue: { reason: why } });
+    return openMikaHandoff(tx, brandId, ctx.conv.lead_id!, conversationId, why);
   });
   const AUTO_WHY = `the lead's number looks like an automatic responder (${AUTOPILOT_AUTO_REPLY_LIMIT} automatic replies), so Mika stopped replying`;
   if (automatic && ctx.conv.mika_auto_replies + 1 >= AUTOPILOT_AUTO_REPLY_LIMIT) {
-    await silentHandoff(AUTO_WHY);
-    return { status: "skipped", reason: "auto-responder: handed over" };
+    return { status: "skipped", reason: "auto-responder: handed over", alert: await silentHandoff(AUTO_WHY) };
   }
 
   let reply: string, handoff: boolean, reason: string, usage: Pick<AiResult, "model" | "inputTokens" | "outputTokens"> | null = null, held = false;
@@ -209,8 +210,7 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
     if (j?.auto_reply === true) automatic = true;
     if (automatic && ctx.conv.mika_auto_replies + 1 >= AUTOPILOT_AUTO_REPLY_LIMIT) {
       await withBrand(db, { brandId }, (tx) => recordAiUsage(tx, brandId, null, "autopilot", r, false));
-      await silentHandoff(AUTO_WHY);
-      return { status: "skipped", reason: "auto-responder: handed over" };
+      return { status: "skipped", reason: "auto-responder: handed over", alert: await silentHandoff(AUTO_WHY) };
     }
     reply = typeof j?.reply === "string" ? j.reply.replace(/^["“]|["”]$/g, "").trim().slice(0, 1500) : "";
     handoff = j?.handoff === true;
@@ -223,6 +223,7 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
     }
   }
 
+  let alert: HandoffAlert | null = null;
   // Store the reply, unless something changed while Mika was thinking (a newer message, or the team wrote).
   const prepared = await withBrand(db, { brandId }, async (tx) => {
     if (usage) await recordAiUsage(tx, brandId, null, "autopilot", usage, held);
@@ -236,7 +237,10 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
     if (automatic) await tx.query("UPDATE conversations SET mika_auto_replies = mika_auto_replies + 1 WHERE brand_id = $1 AND id = $2", [brandId, conversationId]);
     await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, mika_handoff_at = CASE WHEN $4 THEN now() ELSE mika_handoff_at END, mika_handoff_reason = CASE WHEN $4 THEN $5 ELSE mika_handoff_reason END WHERE brand_id = $1 AND id = $2",
       [brandId, conversationId, `Mika: ${reply}`.slice(0, 120), handoff, (reason || "Mika handed this chat to the team").slice(0, 300)]);
-    if (handoff) await addNote(tx, brandId, ctx.conv.lead_id!, `Mika handed this chat to the team: ${reason || "the lead needs a person"}.`, MIKA);
+    if (handoff) {
+      await addNote(tx, brandId, ctx.conv.lead_id!, `Mika handed this chat to the team: ${reason || "the lead needs a person"}.`, MIKA);
+      alert = await openMikaHandoff(tx, brandId, ctx.conv.lead_id!, conversationId, reason || "the lead needs a person");
+    }
     else await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [brandId, ctx.conv.lead_id]);
     await audit(tx, brandId, MIKA, { entity: "message", entityId: id, action: "autopilot_reply", newValue: { conversation_id: conversationId, handoff, reason: reason || null } });
     return id;
@@ -252,7 +256,7 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
     await withBrand(db, { brandId }, (tx) => markFailed(tx, brandId, prepared, msg));
     return { status: "failed", reason: msg };
   }
-  return { status: "sent", messageId: prepared, handoff };
+  return { status: "sent", messageId: prepared, handoff, alert };
 }
 
 /** Switches autopilot on or off for one number (people allowed to manage WhatsApp numbers). */

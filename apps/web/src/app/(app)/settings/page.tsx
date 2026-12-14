@@ -1,9 +1,10 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit, getHandoffSettings } from "@rakancode/core";
 import { MikaInstructions } from "./MikaInstructions";
 import { MikaChatLimit } from "./MikaChatLimit";
+import { HandoffSettings } from "./HandoffSettings";
 import { WhatsAppNumbers } from "./WhatsAppNumbers";
 import { embeddedSignupSettings } from "@/lib/whatsapp";
 import { listNumbers } from "@rakancode/core";
@@ -112,6 +113,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const numbers = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => listNumbers(tx, c.brand.id));
   const mikaOn = c.packageFeatures.includes("ai_replies");
   const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({ ...(await getMikaInstructions(tx, c.brand.id)), chatLimit: await getMikaChatLimit(tx, c.brand.id) })) : null;
+  const handoff = c.menus.handoffs ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getHandoffSettings(tx, c.brand.id)) : null;
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
   return (
@@ -160,6 +162,15 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             canManage={allowed(c, "whatsapp.manage") && !c.readOnly} canLink={c.packageFeatures.includes("linked_numbers")} signup={embeddedSignupSettings()} autopilot={c.packageFeatures.includes("ai_replies")} />
         </div>
       </details>
+      {handoff ? (
+        <details className="set" name="settings" open={open === "handoffs"}>
+          <summary><span className="set-title">Hand-offs</span><span className="set-sub">Branch clock {handoff.minutes} min · alerts{handoff.email ? " by email" : ""}{handoff.whatsapp ? `${handoff.email ? " and" : " by"} WhatsApp` : ""}</span></summary>
+          <div className="set-body">
+            <HandoffSettings minutes={handoff.minutes} email={handoff.email} whatsapp={handoff.whatsapp} canEdit={allowed(c, "settings.manage") && !c.readOnly}
+              hasQrNumber={numbers.some((n) => n.kind === "whatsapp_linked" && n.link_state === "connected")} />
+          </div>
+        </details>
+      ) : null}
       {mika ? (
         <details className="set" name="settings" open={open === "mika"}>
           <summary><span className="set-title">Mika</span><span className="set-sub">What Mika knows about {c.brand.name}, for drafts and summaries</span></summary>

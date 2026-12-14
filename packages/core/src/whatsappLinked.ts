@@ -7,6 +7,7 @@ import { withPlatform, withBrand, withMaster } from "./db";
 import { audit, type Actor } from "./audit";
 import { addSource, normalisePhone } from "./leads";
 import { recordInbound, recordStatus, brandForWaMessage, ChannelError, type NewInbound } from "./whatsapp";
+import { closeHandoffsOnReply } from "./handoffs";
 import { brandPackage, hasFeature } from "./packages";
 import type { AccessContext } from "./access";
 import { can } from "./access";
@@ -179,6 +180,7 @@ async function recordFromPhone(tx: Tx, brandId: string, accountId: string, e: Ga
   await tx.query("UPDATE conversations SET last_message_at = greatest(last_message_at, $3), last_preview = $4, mika_handoff_at = NULL WHERE brand_id = $1 AND id = $2",
     [brandId, conv.id, at.toISOString(), (e.text || e.type || "").slice(0, 120)]);
   if (conv.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [brandId, conv.lead_id]);
+  await closeHandoffsOnReply(tx, brandId, conv.lead_id, null);
   return true;
 }
 

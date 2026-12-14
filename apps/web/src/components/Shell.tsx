@@ -31,6 +31,8 @@ export function Shell(props: {
   showCredit?: boolean; brands: { id: string; name: string }[]; brandId: string;
   menus: Record<MenuKey, boolean>; userName: string; photo?: string | null; staffId: string | null;
   theme: "light" | "warm" | "dark"; collapsed: boolean; isMaster?: boolean;
+  /** Counts shown on menu items (e.g. hand-offs waiting). */
+  badges?: Partial<Record<string, number>>;
 }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(props.collapsed);
@@ -61,6 +63,7 @@ export function Shell(props: {
             <a key={i.key} href={i.href} title={i.label} aria-current={path.startsWith(i.href) ? "page" : undefined}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={i.d} /></svg>
               <span className="label">{i.label}</span>
+              {props.badges?.[i.key] ? <span className="nav-badge" aria-label={`${props.badges[i.key]} waiting`}>{props.badges[i.key]! > 99 ? "99+" : props.badges[i.key]}</span> : null}
             </a>
           ))}
         </div>

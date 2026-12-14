@@ -6,6 +6,7 @@ import { withPlatform, withBrand, withMaster } from "./db";
 import { audit, type Actor } from "./audit";
 import { intakeLead, addSource, normalisePhone, isWhatsAppUserId } from "./leads";
 import { leadScope } from "./leadQueries";
+import { closeHandoffsOnReply } from "./handoffs";
 import { can, type AccessContext } from "./access";
 import type { WebhookMessage, WebhookStatus, WebhookUserIdChange } from "./whatsappApi";
 
@@ -192,6 +193,7 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
   await tx.query("UPDATE conversations SET last_message_at = now(), last_preview = $3, unread = 0, mika_handoff_at = NULL WHERE brand_id = $1 AND id = $2",
     [access.brandId, conversationId, (out.kind === "text" ? out.body : `Template: ${out.name}`).slice(0, 120)]);
   if (c.lead_id) await tx.query("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, c.lead_id]);
+  await closeHandoffsOnReply(tx, access.brandId, c.lead_id, access.membershipId);
   return { messageId: id, to: c.contact_phone, recipient: c.contact_phone ? null : c.contact_user_id, phoneNumberId: c.phone_number_id, wabaId: c.waba_id, kind: c.kind, channelAccountId: c.channel_account_id };
 }
 

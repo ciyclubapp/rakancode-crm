@@ -1,11 +1,12 @@
 // One lead: who, where it stands, its fields, and its timeline. Phone first.
 import { notFound } from "next/navigation";
-import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight } from "@rakancode/core";
+import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { addNoteAction } from "../actions";
 import { openLeadChatAction } from "../../inbox/actions";
 import { StagePicker, FieldEditor } from "./LeadControls";
+import { HandToBranch } from "../../handoffs/HandToBranch";
 import { MikaLeadCard } from "@/components/MikaLeadCard";
 import { mikaStatus } from "@/lib/ai";
 
@@ -24,10 +25,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const found = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
     const l = await getLead(tx, c.access, c.allCountries, id, allowed(c, "prices.see"));
     if (!l) return null;
-    return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id) };
+    const branchesOn = c.packageFeatures.includes("handoff_timer") && allowed(c, "leads.reassign", { country: l.country_code, pipeline: l.pipeline_id }) && !c.readOnly && l.outcome === "open";
+    return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id),
+      branches: branchesOn ? await branchChoices(tx, c.brand.id, l.id) : [], handoff: branchesOn ? await getHandoffSettings(tx, c.brand.id) : null,
+      unitName: (await tx.query<{ name: string }>("SELECT u.name FROM leads l JOIN units u ON u.id = l.unit_id WHERE l.id = $1", [l.id]))[0]?.name ?? null };
   });
   if (!found) notFound();
-  const { lead, numbers, chat, insight } = found;
+  const { lead, numbers, chat, insight, branches, handoff, unitName } = found;
   const mika = mikaStatus(c.packageFeatures);
   const mayEdit = allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId;
   const stageName = (stageId: unknown) => lead.stages.find((s) => s.key === stageId)?.name;
@@ -53,6 +57,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {lead.country_code} · with {lead.owner_name ?? "nobody yet"}{lead.source_name ? ` · from ${lead.source_name}` : ""} · since {when(lead.created_at)}
         </div>
         <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
+        {handoff ? <HandToBranch leadId={lead.id} branches={branches} minutes={handoff.minutes} current={unitName} /> : null}
       </section>
 
       {mika.replies ? <MikaLeadCard leadId={lead.id} insight={insight} canRefresh={!c.readOnly} ready={mika.ready} /> : null}
