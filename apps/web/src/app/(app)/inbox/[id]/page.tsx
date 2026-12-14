@@ -74,7 +74,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
               <span>{handle}{linked ? <span className="chip plain" title="This number is linked by QR (unofficial method)" style={{ marginLeft: 6 }}>Linked by QR</span> : null}{linked && number?.link_state !== "connected" ? <span className="chip warn" style={{ marginLeft: 6 }}>Not connected</span> : null}
                 {(autopilot.mode === "on" || (autopilot.mode === null && autopilot.autopilot)) ? (autopilot.handoff_at
                   ? <span className="chip warn" title={autopilot.handoff_reason ?? ""} style={{ marginLeft: 6 }}>Mika handed over: reply to the lead</span>
-                  : <span className="chip new" style={{ marginLeft: 6 }}>Mika autopilot</span>) : null}</span>
+                  : <span className="chip new" style={{ marginLeft: 6 }}>Mika autopilot</span>) : autopilot.mode === "off" ? <span className="chip plain" style={{ marginLeft: 6 }}>Mika stopped</span> : null}</span>
               <StageChip name={conv.stage_name} outcome={conv.stage_outcome} position={conv.stage_position} />
             </div>
           </div>
@@ -101,12 +101,6 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
             )];
           })}
         </Wall>
-        {mika.replies && conv.lead_id ? (
-          <div style={{ padding: "6px 12px", borderTop: "1px solid var(--line)" }}>
-            <MikaChatSwitch conversationId={conv.id} mode={autopilot.mode} resumeHours={autopilot.resume_hours} numberOn={autopilot.autopilot}
-              handoff={autopilot.handoff_at ? autopilot.handoff_reason ?? "" : null} canChange={maySend} />
-          </div>
-        ) : null}
         {maySend ? (
           <Composer conversationId={conv.id} windowOpen={windowOpen} templates={templates} templateError={templateError} serverReady={linked ? !!gateway : !!api} mika={mika.replies} mikaReady={mika.ready} linked={linked} />
         ) : (
@@ -123,6 +117,8 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
           </div>
           <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
           {mika.replies ? <MikaLeadCard leadId={lead.id} insight={insight} canRefresh={!c.readOnly} ready={mika.ready} compact /> : null}
+          {mika.replies ? <MikaChatSwitch conversationId={conv.id} mode={autopilot.mode} resumeHours={autopilot.resume_hours} numberOn={autopilot.autopilot}
+            handoff={autopilot.handoff_at ? autopilot.handoff_reason ?? "" : null} canChange={maySend} /> : null}
           <div><div className="panel-label">Owner</div><div className="panel-value">{lead.owner_name ?? "Nobody yet"}</div></div>
           {lead.phone ? <div><div className="panel-label">Phone</div><div className="panel-value"><a href={`tel:+${lead.phone}`}>+{lead.phone}</a></div></div> : null}
           {lead.email ? <div><div className="panel-label">Email</div><div className="panel-value"><a href={`mailto:${lead.email}`}>{lead.email}</a></div></div> : null}

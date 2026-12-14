@@ -128,6 +128,19 @@ describe("Mika autopilot", () => {
     await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setAutopilot(tx, owner, acct, true));
   });
 
+  it("after 8 replies in a day she hands over; choosing Attend starts the count again", async () => {
+    const owner = await access();
+    const ok = () => JSON.stringify({ reply: "Sure!", handoff: false });
+    let last;
+    for (let i = 0; i < 8; i++) expect((await runAutopilot(db, fakeAi([ok()]), fakeSend(), await inbound("60111000009", `q${i}`))).status).toBe("sent");
+    last = await inbound("60111000009", "one more");
+    expect(await runAutopilot(db, fakeAi([ok()]), fakeSend(), last)).toMatchObject({ status: "sent", handoff: true });
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setChatMika(tx, owner, ["MY"], last.conversationId, "on", 0));
+    const s = fakeSend();
+    expect(await runAutopilot(db, fakeAi([ok()]), s, await inbound("60111000009", "and again"))).toMatchObject({ status: "sent", handoff: false });
+    expect(s.sent[0]!.text).toBe("Sure!");
+  });
+
   it("stays out while a person from the team is active in the chat", async () => {
     const m = await inbound("60111000004", "Hi");
     const owner = await access();

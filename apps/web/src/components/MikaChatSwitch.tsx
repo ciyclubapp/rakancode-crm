@@ -1,10 +1,10 @@
 "use client";
-// Mika for one chat (Inbox): follow the number's autopilot switch, make Mika attend this chat (straight
-// away or after X hours once the team has written), or stop Mika for this lead.
+// Mika for one chat (the lead panel beside the chat; on phones, behind the lead's ⓘ button): follow the
+// number's autopilot switch, make Mika attend this chat (straight away or after X hours once the team has
+// written), or stop Mika for this lead.
 import { useState, useTransition } from "react";
 import { setChatMikaAction } from "@/app/(app)/mika/actions";
 
-const sel = { minHeight: 36, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)", font: "inherit", fontSize: 14 };
 const HOURS = [0, 1, 2, 3, 6, 12, 24, 48, 72];
 
 export function MikaChatSwitch({ conversationId, mode, resumeHours, numberOn, handoff, canChange }: {
@@ -23,25 +23,28 @@ export function MikaChatSwitch({ conversationId, mode, resumeHours, numberOn, ha
     });
   }
   const active = m === "on" || (m === "auto" && numberOn);
-  const status = m === "off" ? "Mika is stopped for this lead."
-    : !active ? "Mika only drafts here (autopilot is off for this number)."
-    : handoff ? "Mika handed this chat over: reply to the lead, then she continues."
-    : m === "on" ? (h === 0 ? "Mika attends this chat, even right after the team writes." : `Mika attends this chat; she waits ${h} hour${h === 1 ? "" : "s"} after the team writes.`)
-    : "Mika answers here (number autopilot); she waits 3 hours after the team writes.";
+  const status = m === "off" ? "Mika won't answer this lead."
+    : !active ? "Mika only drafts here: autopilot is off for this number."
+    : handoff ? "Mika handed this chat over. Reply to the lead, then she continues."
+    : m === "on" ? (h === 0 ? "Mika answers this lead, even right after the team writes." : `Mika answers this lead and waits ${h} hour${h === 1 ? "" : "s"} after the team writes.`)
+    : "Mika answers this lead and waits 3 hours after the team writes.";
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }} aria-label="Mika for this chat">
-      <b>Mika</b>
-      <select aria-label="Mika for this chat" value={m} disabled={!canChange || pending} style={sel} onChange={(e) => save(e.target.value as "auto" | "on" | "off", h)}>
-        <option value="auto">Follow the number ({numberOn ? "autopilot on" : "autopilot off"})</option>
+    <div className="field" style={{ border: "1px solid var(--line)", borderRadius: 12, padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+      <label htmlFor={`mika-mode-${conversationId}`} style={{ fontWeight: 600 }}>Mika autopilot for this lead</label>
+      <select id={`mika-mode-${conversationId}`} value={m} disabled={!canChange || pending} onChange={(e) => save(e.target.value as "auto" | "on" | "off", h)}>
+        <option value="auto">Follow the number ({numberOn ? "on" : "off"})</option>
         <option value="on">Attend this chat</option>
         <option value="off">Stop for this lead</option>
       </select>
       {m === "on" ? (
-        <select aria-label="When the team has written, Mika continues" value={h} disabled={!canChange || pending} style={sel} onChange={(e) => save("on", Number(e.target.value))}>
-          {HOURS.map((x) => <option key={x} value={x}>{x === 0 ? "Instantly after the team" : `After ${x} hour${x === 1 ? "" : "s"}`}</option>)}
-        </select>
+        <>
+          <label htmlFor={`mika-wait-${conversationId}`} className="muted" style={{ fontSize: 13 }}>After the team writes, Mika continues</label>
+          <select id={`mika-wait-${conversationId}`} value={h} disabled={!canChange || pending} onChange={(e) => save("on", Number(e.target.value))}>
+            {HOURS.map((x) => <option key={x} value={x}>{x === 0 ? "Instantly" : `After ${x} hour${x === 1 ? "" : "s"}`}</option>)}
+          </select>
+        </>
       ) : null}
-      <span className={handoff && active ? "chip warn" : "muted"}>{pending ? "Saving…" : status}</span>
+      <span className={handoff && active ? "chip warn" : "muted"} style={{ fontSize: 13, whiteSpace: "normal", lineHeight: 1.35 }}>{pending ? "Saving…" : status}</span>
       {msg ? <span className="error" role="alert">{msg}</span> : null}
     </div>
   );

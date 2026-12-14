@@ -6,7 +6,8 @@
 //   - a chat's own switch in the Inbox (attend / stop) wins over the number's switch;
 //   - she hands a chat to the team (and stays out until a person has written) when the lead asks for
 //     prices, fees, grants or a person, complains, or asks something her instructions don't cover;
-//   - no more than 8 replies per chat in 24 hours, then she hands over;
+//   - no more than 8 replies per chat in 24 hours, then she hands over (choosing "Attend this chat"
+//     in the Inbox starts the count again);
 //   - the money and grant guard: a reply that mentions either is never sent; a neutral line goes instead
 //     and the chat is handed over;
 //   - the package's monthly AI allowance applies, and every reply is counted and audited.
@@ -149,7 +150,10 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
   const ctx = found.ctx;
 
   const sentToday = (await withBrand(db, { brandId }, (tx) => tx.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM messages WHERE brand_id = $1 AND conversation_id = $2 AND mika_draft = 'autopilot' AND created_at > now() - interval '24 hours'`,
+    // Choosing "Attend this chat" in the Inbox starts the count again from that moment.
+    `SELECT count(*)::int AS n FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.brand_id = $1 AND m.conversation_id = $2 AND m.mika_draft = 'autopilot'
+        AND m.created_at > greatest(now() - interval '24 hours', CASE WHEN c.mika_mode = 'on' THEN c.mika_mode_at END)`,
     [brandId, conversationId])))[0]!.n;
   const lastLead = [...ctx.lines].reverse().find((l) => l.direction === "in")?.body ?? "";
 
