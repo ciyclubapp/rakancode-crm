@@ -175,7 +175,7 @@ describe("Mika autopilot", () => {
     expect(c[0]!.mika_handoff_at).not.toBeNull();
     expect(c[0]!.mika_auto_replies).toBe(3);
     // Handed over: further auto-replies are ignored.
-    expect((await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).reason).toBe("handed over to the team");
+    expect(await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).toEqual({ status: "skipped", reason: "handed over to the team" });
   });
 
   it("Mika's own judgement counts too (an auto-reply the patterns don't know)", async () => {
