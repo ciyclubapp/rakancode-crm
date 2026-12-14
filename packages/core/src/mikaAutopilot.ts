@@ -6,8 +6,9 @@
 //   - a chat's own switch in the Inbox (attend / stop) wins over the number's switch;
 //   - she hands a chat to the team (and stays out until a person has written) when the lead asks for
 //     prices, fees, grants or a person, complains, or asks something her instructions don't cover;
-//   - no more than 8 replies per chat in 24 hours, then she hands over (choosing "Attend this chat"
-//     in the Inbox starts the count again);
+//   - no more than the brand's daily limit per chat (default 8; can be no limit) in 24 hours, then she
+//     hands over (choosing "Attend this chat" in the Inbox starts the count again); and never more than
+//     20 in one hour (loop guard against another bot's auto-replies);
 //   - the money and grant guard: a reply that mentions either is never sent; a neutral line goes instead
 //     and the chat is handed over;
 //   - the package's monthly AI allowance applies, and every reply is counted and audited.
@@ -29,6 +30,8 @@ import { leadScope } from "./leadQueries";
 const MIKA: Actor = { type: "ai", id: "mika-autopilot" };
 export const AUTOPILOT_TEAM_QUIET_HOURS = 3;
 export const AUTOPILOT_MAX_PER_DAY = 8;
+/** The loop guard: always on, whatever the brand's daily limit (an auto-reply on the other side can ping-pong). */
+export const AUTOPILOT_MAX_PER_HOUR = 20;
 
 /** Sends one text on the number; returns WhatsApp's message id. */
 export type AutopilotSend = (p: { kind: string; channelAccountId: string; phoneNumberId: string | null; wabaId: string | null; to: string | null; recipient: string | null }, text: string) => Promise<string>;
@@ -149,17 +152,20 @@ export async function runAutopilot(db: Database, ai: AiClient, send: AutopilotSe
   if ("skip" in found) return { status: "skipped", reason: found.skip };
   const ctx = found.ctx;
 
-  const sentToday = (await withBrand(db, { brandId }, (tx) => tx.query<{ n: number }>(
-    // Choosing "Attend this chat" in the Inbox starts the count again from that moment.
-    `SELECT count(*)::int AS n FROM messages m JOIN conversations c ON c.id = m.conversation_id
-      WHERE m.brand_id = $1 AND m.conversation_id = $2 AND m.mika_draft = 'autopilot'
-        AND m.created_at > greatest(now() - interval '24 hours', CASE WHEN c.mika_mode = 'on' THEN c.mika_mode_at END)`,
-    [brandId, conversationId])))[0]!.n;
+  const counts = (await withBrand(db, { brandId }, (tx) => tx.query<{ day: number; hour: number; limit: number | null }>(
+    // Choosing "Attend this chat" in the Inbox starts the daily count again from that moment.
+    `SELECT count(*) FILTER (WHERE m.created_at > greatest(now() - interval '24 hours', CASE WHEN c.mika_mode = 'on' THEN c.mika_mode_at END))::int AS day,
+            count(*) FILTER (WHERE m.created_at > now() - interval '1 hour')::int AS hour,
+            (SELECT mika_chat_daily_limit FROM brands WHERE id = $1) AS limit
+       FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id AND m.mika_draft = 'autopilot'
+      WHERE c.brand_id = $1 AND c.id = $2`, [brandId, conversationId])))[0]!;
   const lastLead = [...ctx.lines].reverse().find((l) => l.direction === "in")?.body ?? "";
 
   let reply: string, handoff: boolean, reason: string, usage: Pick<AiResult, "model" | "inputTokens" | "outputTokens"> | null = null, held = false;
-  if (sentToday >= AUTOPILOT_MAX_PER_DAY) {
-    reply = autopilotFallback(lastLead); handoff = true; reason = `Mika has answered ${AUTOPILOT_MAX_PER_DAY} times in 24 hours`;
+  if (counts.hour >= AUTOPILOT_MAX_PER_HOUR) {
+    reply = autopilotFallback(lastLead); handoff = true; reason = `Mika has answered ${AUTOPILOT_MAX_PER_HOUR} times in one hour (possibly an automatic-reply loop)`;
+  } else if (counts.limit !== null && counts.day >= counts.limit) {
+    reply = autopilotFallback(lastLead); handoff = true; reason = `Mika has answered ${counts.limit} times in 24 hours`;
   } else {
     const p = autopilotPrompt(ctx);
     let r: AiResult;
@@ -249,4 +255,18 @@ export async function setChatMika(tx: Tx, access: AccessContext, allCountries: s
     entity: "conversation", entityId: conversationId, action: "mika_mode", field: "mika_mode",
     oldValue: { mode: c.mika_mode ?? "auto", resume_hours: c.mika_resume_hours }, newValue: { mode, resume_hours: mode === "on" ? resumeHours : c.mika_resume_hours },
   });
+}
+
+/** Mika's autopilot replies per chat in 24 hours for this brand (null = no daily limit). */
+export async function getMikaChatLimit(tx: Tx, brandId: string): Promise<number | null> {
+  return (await tx.query<{ l: number | null }>("SELECT mika_chat_daily_limit AS l FROM brands WHERE id = $1", [brandId]))[0]?.l ?? null;
+}
+
+export async function setMikaChatLimit(tx: Tx, access: AccessContext, limit: number | null): Promise<void> {
+  if (!can(access, "mika.manage")) throw new MikaUnavailable("You can't change Mika's settings.");
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 500)) throw new MikaUnavailable("Choose between 1 and 500, or no limit.");
+  const old = await getMikaChatLimit(tx, access.brandId);
+  if (old === limit) return;
+  await tx.query("UPDATE brands SET mika_chat_daily_limit = $2 WHERE id = $1", [access.brandId, limit]);
+  await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "brand", entityId: access.brandId, action: "mika_chat_limit", field: "mika_chat_daily_limit", oldValue: old, newValue: limit });
 }

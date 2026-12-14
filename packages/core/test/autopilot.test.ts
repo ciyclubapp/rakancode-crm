@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { makeDb, closeDbs } from "./db";
 import {
-  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot, setChatMika,
+  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot, setChatMika, setMikaChatLimit,
   type Database, type AiClient, type AiRequest, type AutopilotSend,
 } from "../src";
 
@@ -140,6 +140,15 @@ describe("Mika autopilot", () => {
     expect(await runAutopilot(db, fakeAi([ok()]), s, await inbound("60111000009", "and again"))).toMatchObject({ status: "sent", handoff: false });
     expect(s.sent[0]!.text).toBe("Sure!");
   });
+
+  it("no daily limit when the brand chooses so, but the hourly loop guard stays", async () => {
+    const owner = await access();
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setMikaChatLimit(tx, owner, null));
+    const ok = () => JSON.stringify({ reply: "Sure!", handoff: false });
+    for (let i = 0; i < 20; i++) expect(await runAutopilot(db, fakeAi([ok()]), fakeSend(), await inbound("60111000010", `q${i}`))).toMatchObject({ status: "sent", handoff: false });
+    expect(await runAutopilot(db, fakeAi([ok()]), fakeSend(), await inbound("60111000010", "again"))).toMatchObject({ status: "sent", handoff: true });
+    await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setMikaChatLimit(tx, owner, 8));
+  }, 60_000);
 
   it("stays out while a person from the team is active in the chat", async () => {
     const m = await inbound("60111000004", "Hi");

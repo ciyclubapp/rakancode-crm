@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Mika's daily limit per chat is a setting
+
+- Settings → Mika: 8, 20, 50, 100 or no limit per chat per day; a 20-per-hour loop guard always applies (migration 0028).
+
 ## 14 Dec 2026: Mika per chat
 
 - Inbox: a Mika switch per chat (follow the number, attend with a wait of 0 to 72 hours, or stop). The default wait after the team writes is now 3 hours (migration 0027).

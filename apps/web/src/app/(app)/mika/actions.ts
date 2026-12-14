@@ -2,7 +2,7 @@
 // Mika's actions: draft a reply, read a lead again, answer a question, save instructions, brief on/off.
 // The AI model is called outside any database transaction (inside the core functions).
 import { revalidatePath } from "next/cache";
-import { withBrand, mikaDraft, refreshLeadInsight, askMikaInsights, saveMikaInstructions, setChatMika, ChannelError, MikaUnavailable, type InsightAskResult } from "@rakancode/core";
+import { withBrand, mikaDraft, refreshLeadInsight, askMikaInsights, saveMikaInstructions, setChatMika, setMikaChatLimit, ChannelError, MikaUnavailable, type InsightAskResult } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, requireWritableContext, ReadOnlyBrand, allowed } from "@/lib/context";
 import { mikaAi, MIKA_NOT_READY } from "@/lib/ai";
@@ -69,5 +69,19 @@ export async function setChatMikaAction(conversationId: string, mode: "auto" | "
     throw e;
   }
   revalidatePath(`/inbox/${conversationId}`);
+  return { ok: true };
+}
+
+/** Settings → Mika: autopilot replies per chat in 24 hours (or no limit). */
+export async function setChatLimitAction(limit: number | null): Promise<{ ok: boolean; message?: string }> {
+  let c;
+  try { c = await requireWritableContext(); } catch (e) { if (e instanceof ReadOnlyBrand) return { ok: false, message: e.message }; throw e; }
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => setMikaChatLimit(tx, c.access, limit === null ? null : Math.round(Number(limit))));
+  } catch (e) {
+    if (e instanceof MikaUnavailable) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath("/settings");
   return { ok: true };
 }
