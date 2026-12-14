@@ -7,6 +7,7 @@ import { addNoteAction } from "../actions";
 import { openLeadChatAction } from "../../inbox/actions";
 import { StagePicker, FieldEditor } from "./LeadControls";
 import { HandToBranch } from "../../handoffs/HandToBranch";
+import { GiveLead } from "../../handoffs/GiveLead";
 import { MikaLeadCard } from "@/components/MikaLeadCard";
 import { mikaStatus } from "@/lib/ai";
 
@@ -57,7 +58,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {lead.country_code} · with {lead.owner_name ?? "nobody yet"}{lead.source_name ? ` · from ${lead.source_name}` : ""} · since {when(lead.created_at)}
         </div>
         <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
-        {handoff ? <HandToBranch leadId={lead.id} branches={branches} minutes={handoff.minutes} current={unitName} /> : null}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
+          {allowed(c, "leads.reassign", { country: lead.country_code, pipeline: lead.pipeline_id }) && !c.readOnly && lead.outcome === "open" ? <GiveLead leadId={lead.id} /> : null}
+          {handoff ? <HandToBranch leadId={lead.id} branches={branches} minutes={handoff.minutes} current={unitName} /> : null}
+        </div>
       </section>
 
       {mika.replies ? <MikaLeadCard leadId={lead.id} insight={insight} canRefresh={!c.readOnly} ready={mika.ready} /> : null}

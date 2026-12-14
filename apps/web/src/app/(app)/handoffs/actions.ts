@@ -1,7 +1,8 @@
 "use server";
 // Hand-offs: take, done, pass to a branch, and the brand's hand-off settings (decision 0010).
 import { revalidatePath } from "next/cache";
-import { withBrand, takeHandoff, closeHandoff, handToBranch, saveHandoffSettings, HandoffError } from "@rakancode/core";
+import { withBrand, takeHandoff, closeHandoff, handToBranch, saveHandoffSettings, giveChoices, giveLead, HandoffError, type GiveChoice } from "@rakancode/core";
+import { requireContext } from "@/lib/context";
 import { database } from "@/lib/db";
 import { requireWritableContext, ReadOnlyBrand } from "@/lib/context";
 import { sendHandoffAlerts } from "@/lib/handoffAlerts";
@@ -44,4 +45,20 @@ export async function handToBranchAction(leadId: string, unitId: string, reason:
 
 export async function saveHandoffSettingsAction(minutes: number, email: boolean, whatsapp: boolean): Promise<Result> {
   return run((c) => withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => saveHandoffSettings(tx, c.access, { minutes: Math.round(Number(minutes)), email: !!email, whatsapp: !!whatsapp })), ["/settings"]);
+}
+
+/** People this lead can be given to (and where it moves for them). */
+export async function giveChoicesAction(leadId: string): Promise<GiveChoice[]> {
+  if (!ID.test(leadId)) return [];
+  const c = await requireContext();
+  return withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => giveChoices(tx, c.access, c.allCountries, leadId));
+}
+
+export async function giveLeadAction(leadId: string, membershipId: string, pipelineId: string | null, note: string): Promise<Result> {
+  if (!ID.test(leadId) || !ID.test(membershipId) || (pipelineId && !ID.test(pipelineId))) return { ok: false, message: "Choose a person." };
+  return run(async (c) => {
+    const a = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => giveLead(tx, c.access, c.allCountries, leadId, membershipId, pipelineId, String(note ?? "").slice(0, 200)));
+    await sendHandoffAlerts([a]);
+    return `Given to ${a.recipients[0]?.name ?? "them"}. They've been alerted.`;
+  }, [`/leads/${leadId}`, "/handoffs", "/inbox"]);
 }

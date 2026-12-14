@@ -25,6 +25,10 @@ The people alerted are stored on the hand-off (`notify`). They see it in their q
 - **Email**, per brand setting (on by default), in the brand's own look.
 - **WhatsApp** to the person's mobile, per brand setting (on by default). It's sent from the brand's number linked by QR (the lead's chat number first). Official numbers can't be used, because staff are outside the 24-hour window and that would need an approved template. With no connected QR number, nothing is sent by WhatsApp.
 
+## Give to someone (14 Dec)
+
+People with "Give leads to someone else" can give a lead to a person, from the queue ("Give to…") or the lead page ("Give to someone"). The list shows everyone who can work the lead where it is. It also shows people who work another pipeline, marked "moves to <pipeline>": the lead then moves to that pipeline (same stage by key, else its first open stage), with a note. The lead becomes theirs, any open hand-off waits for them again, and they're alerted by email and WhatsApp. Example: a Leads-pipeline enquiry about investment, given to Rosy, moves to Licensing (B2B).
+
 ## Not yet
 
 Branch league table and lead protection (the other phase 5 items) come next.

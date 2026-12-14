@@ -102,11 +102,13 @@ export function linkAlertEmail(brand: EmailBrand, a: { brandName: string; displa
 }
 
 /** Hand-offs (decision 0010): Mika handed a chat to a person, a lead was passed to a branch, or came back to HQ. */
-export function handoffEmail(brand: EmailBrand, a: { kind: "mika" | "branch" | "returned"; leadName: string; reason: string; unitName: string | null; minutes: number | null; name: string }, url: string) {
-  const title = a.kind === "mika" ? `Mika handed ${a.leadName} to you`
+export function handoffEmail(brand: EmailBrand, a: { kind: "mika" | "branch" | "returned" | "given"; leadName: string; reason: string; unitName: string | null; minutes: number | null; name: string }, url: string) {
+  const title = a.kind === "given" ? `${a.leadName} is now yours`
+    : a.kind === "mika" ? `Mika handed ${a.leadName} to you`
     : a.kind === "branch" ? `New lead for ${a.unitName}: ${a.leadName}`
     : `${a.leadName} is back with HQ`;
-  const line = a.kind === "mika" ? `Mika needs a person to reply to ${a.leadName}${a.reason ? `: ${a.reason}` : ""}.`
+  const line = a.kind === "given" ? `${a.leadName} has been given to you (${a.reason}). Please reply to the lead; it's waiting in your Hand-offs.`
+    : a.kind === "mika" ? `Mika needs a person to reply to ${a.leadName}${a.reason ? `: ${a.reason}` : ""}.`
     : a.kind === "branch" ? `${a.leadName} has been passed to ${a.unitName}${a.reason ? ` (${a.reason})` : ""}. Take it or reply within ${a.minutes} minutes, or it moves to the next branch.`
     : `${a.leadName} wasn't taken by any branch in time (${a.reason}), so it's back with you at HQ.`;
   return {

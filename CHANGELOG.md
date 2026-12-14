@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Give a lead to someone
+
+- "Give to…" in Hand-offs and "Give to someone" on the lead page; moves the lead to the person's pipeline when needed, and alerts them.
+
 ## 14 Dec 2026: Hand-offs (phase 5)
 
 - Hand-offs queue: chats Mika hands to a person, and leads passed to a branch with a clock (15 minutes by default) that moves them to the next nearest branch, then back to HQ. Take it / Done, a count on the menu, alerts by email and WhatsApp, settings in Settings → Hand-offs (migration 0030, decision 0010).

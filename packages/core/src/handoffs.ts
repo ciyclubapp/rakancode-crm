@@ -19,7 +19,7 @@ export type HandoffKind = "mika" | "branch";
 export interface HandoffRecipient { membershipId: string; name: string; email: string | null; mobile: string | null }
 
 export interface HandoffAlert {
-  brandId: string; handoffId: string; kind: HandoffKind | "returned";
+  brandId: string; handoffId: string; kind: HandoffKind | "returned" | "given";
   leadId: string; leadName: string; reason: string; unitName: string | null; minutes: number | null;
   conversationId: string | null; recipients: HandoffRecipient[];
 }
@@ -263,4 +263,89 @@ export async function saveHandoffSettings(tx: Tx, access: AccessContext, s: Hand
   const old = await getHandoffSettings(tx, access.brandId);
   await tx.query("UPDATE brands SET handoff_minutes = $2, handoff_email = $3, handoff_whatsapp = $4 WHERE id = $1", [access.brandId, s.minutes, !!s.email, !!s.whatsapp]);
   await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "brand", entityId: access.brandId, action: "handoff_settings", oldValue: old, newValue: s });
+}
+
+export interface GiveChoice {
+  membershipId: string; name: string;
+  /** Null when they can work the lead where it is; otherwise the pipeline the lead moves to so they can. */
+  moveTo: { id: string; name: string } | null;
+}
+
+/** Grants that let someone write to leads (messages.send), as scope rows. */
+async function sendScopes(tx: Tx, brandId: string) {
+  return tx.query<{ membership_id: string; scope_type: string; scope_id: string | null }>(
+    `SELECT a.membership_id, a.scope_type, a.scope_id FROM role_assignments a JOIN roles r ON r.id = a.role_id
+      WHERE a.brand_id = $1 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= current_date) AND ${SEND}`, [brandId]);
+}
+
+/** People a lead can be given to: those who can work it where it is, and those who can after it moves to their pipeline. */
+export async function giveChoices(tx: Tx, access: AccessContext, allCountries: string[], leadId: string): Promise<GiveChoice[]> {
+  const scope = leadScope(access, allCountries, 3);
+  const lead = (await tx.query<{ pipeline_id: string; country_code: string; unit_id: string | null; owner: string | null }>(
+    `SELECT l.pipeline_id, l.country_code, l.unit_id, l.owner_membership_id AS owner FROM leads l WHERE l.brand_id = $1 AND l.id = $2 AND ${scope.sql}`,
+    [access.brandId, leadId, ...scope.params]))[0];
+  if (!lead) return [];
+  const people = await tx.query<{ id: string; name: string; is_owner: boolean }>(
+    `SELECT m.id, coalesce(m.full_name, u.name) AS name, m.is_owner FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.brand_id = $1 AND m.active AND m.available_for_leads AND (m.ends_on IS NULL OR m.ends_on >= current_date) ORDER BY 2`, [access.brandId]);
+  const scopes = await sendScopes(tx, access.brandId);
+  const pipelines = new Map((await tx.query<{ id: string; name: string }>("SELECT id, name FROM pipelines WHERE brand_id = $1 AND active ORDER BY position", [access.brandId])).map((p) => [p.id, p.name]));
+  const out: GiveChoice[] = [];
+  for (const p of people) {
+    if (p.id === lead.owner) continue;
+    const mine = scopes.filter((x) => x.membership_id === p.id);
+    const fits = p.is_owner || mine.some((x) => x.scope_type === "brand" || (x.scope_type === "country" && x.scope_id === lead.country_code)
+      || (x.scope_type === "pipeline" && x.scope_id === lead.pipeline_id) || (x.scope_type === "unit" && x.scope_id === lead.unit_id));
+    if (fits) { out.push({ membershipId: p.id, name: p.name, moveTo: null }); continue; }
+    for (const x of mine) {
+      if (x.scope_type === "pipeline" && x.scope_id && pipelines.has(x.scope_id)) out.push({ membershipId: p.id, name: p.name, moveTo: { id: x.scope_id, name: pipelines.get(x.scope_id)! } });
+    }
+  }
+  return out;
+}
+
+/**
+ * "Give to someone": the lead becomes theirs (moving it to their pipeline first when needed). An open hand-off
+ * on the lead now waits for them; they are alerted. Needs "Give leads to someone else".
+ */
+export async function giveLead(tx: Tx, access: AccessContext, allCountries: string[], leadId: string, membershipId: string, moveToPipelineId: string | null, note: string): Promise<HandoffAlert> {
+  const scope = leadScope(access, allCountries, 3);
+  const lead = (await tx.query<{ pipeline_id: string; country_code: string; unit_id: string | null; outcome: string; stage_key: string }>(
+    `SELECT l.pipeline_id, l.country_code, l.unit_id, l.outcome, s.key AS stage_key FROM leads l JOIN stages s ON s.id = l.stage_id
+      WHERE l.brand_id = $1 AND l.id = $2 AND ${scope.sql}`, [access.brandId, leadId, ...scope.params]))[0];
+  if (!lead) throw new HandoffError("Lead not found.");
+  if (!can(access, "leads.reassign", { country: lead.country_code, pipeline: lead.pipeline_id, unit: lead.unit_id ?? undefined })) throw new HandoffError("You can't give leads to someone else.");
+  const choice = (await giveChoices(tx, access, allCountries, leadId)).find((c) => c.membershipId === membershipId && (c.moveTo?.id ?? null) === (moveToPipelineId || null));
+  if (!choice) throw new HandoffError("That person can't take this lead.");
+  const actor: Actor = { type: "user", id: access.userId };
+  if (choice.moveTo) {
+    // Same stage by key if the new pipeline has it, else its first open stage.
+    const stage = (await tx.query<{ id: string }>(
+      `SELECT id FROM stages WHERE brand_id = $1 AND pipeline_id = $2 ORDER BY (key = $3) DESC, (outcome = 'open') DESC, position LIMIT 1`,
+      [access.brandId, choice.moveTo.id, lead.stage_key]))[0];
+    if (!stage) throw new HandoffError("That pipeline has no stages.");
+    const from = (await tx.query<{ name: string }>("SELECT name FROM pipelines WHERE id = $1", [lead.pipeline_id]))[0]!.name;
+    await tx.query("UPDATE leads SET pipeline_id = $3, stage_id = $4, updated_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, leadId, choice.moveTo.id, stage.id]);
+    await addNote(tx, access.brandId, leadId, `Moved from ${from} to ${choice.moveTo.name}.`, actor);
+    await audit(tx, access.brandId, actor, { entity: "lead", entityId: leadId, action: "move_pipeline", field: "pipeline_id", oldValue: lead.pipeline_id, newValue: choice.moveTo.id });
+  }
+  const before = (await tx.query<{ o: string | null }>("SELECT owner_membership_id AS o FROM leads WHERE id = $1", [leadId]))[0]?.o ?? null;
+  await tx.query("UPDATE leads SET owner_membership_id = $3, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, leadId, membershipId]);
+  const me = (await tx.query<{ name: string }>("SELECT coalesce(m.full_name, u.name) AS name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.id = $1", [access.membershipId]))[0]?.name ?? "Someone";
+  await addNote(tx, access.brandId, leadId, `${me} gave this lead to ${choice.name}${note.trim() ? `: ${note.trim()}` : ""}.`, actor);
+  await audit(tx, access.brandId, actor, { entity: "lead", entityId: leadId, action: "give", field: "owner_membership_id", oldValue: before, newValue: membershipId });
+  // An open hand-off now waits for them; otherwise one is opened so it shows in their queue.
+  const open = (await tx.query<{ id: string }>(
+    `UPDATE handoffs SET status = 'waiting', taken_by = NULL, taken_at = NULL, notify = ARRAY[$3::uuid], reason = left($4, 300)
+      WHERE brand_id = $1 AND lead_id = $2 AND status IN ('waiting', 'taken') RETURNING id`,
+    [access.brandId, leadId, membershipId, note.trim() || `Given by ${me}`]))[0];
+  const id = open?.id ?? (await tx.query<{ id: string }>(
+    `INSERT INTO handoffs (brand_id, lead_id, kind, handed_by, reason, notify) VALUES ($1, $2, 'mika', $3, left($4, 300), ARRAY[$5::uuid]) RETURNING id`,
+    [access.brandId, leadId, access.membershipId, note.trim() || `Given by ${me}`, membershipId]))[0]!.id;
+  await audit(tx, access.brandId, actor, { entity: "handoff", entityId: id, action: "give", newValue: { to: membershipId } });
+  const info = (await leadInfo(tx, access.brandId, leadId))!;
+  const to = await tx.query<HandoffRecipient>(`SELECT m.id AS "membershipId", coalesce(m.full_name, u.name) AS name, u.email, m.mobile FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.id = $1`, [membershipId]);
+  return { brandId: access.brandId, handoffId: id, kind: "given", leadId, leadName: info.name, reason: note.trim() ? `${me}: ${note.trim()}` : `from ${me}`, unitName: null, minutes: null,
+    conversationId: (await tx.query<{ id: string }>("SELECT id FROM conversations WHERE brand_id = $1 AND lead_id = $2 ORDER BY last_message_at DESC NULLS LAST LIMIT 1", [access.brandId, leadId]))[0]?.id ?? null,
+    recipients: to };
 }

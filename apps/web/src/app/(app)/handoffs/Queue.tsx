@@ -4,6 +4,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { takeHandoffAction, doneHandoffAction } from "./actions";
+import { GiveLead } from "./GiveLead";
 
 export interface QueueItem {
   id: string; kind: "mika" | "branch"; status: string; reason: string; createdAt: string; dueAt: string | null; attempt: number;
@@ -20,7 +21,7 @@ function ago(ms: number): string {
 
 const STATUS: Record<string, string> = { waiting: "Waiting", taken: "Taken", done: "Done", expired: "Moved on", cancelled: "Cancelled" };
 
-export function Queue({ items, closed, highlight }: { items: QueueItem[]; closed: boolean; highlight: string | null }) {
+export function Queue({ items, closed, highlight, canGive }: { items: QueueItem[]; closed: boolean; highlight: string | null; canGive: boolean }) {
   const router = useRouter();
   const [now, setNow] = useState(() => Date.now());
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -66,6 +67,7 @@ export function Queue({ items, closed, highlight }: { items: QueueItem[]; closed
                 {h.conversationId ? <a className="btn" href={`/inbox/${h.conversationId}`}>Open chat</a> : null}
                 {h.status === "waiting" ? <button className="btn primary" disabled={pending} onClick={() => act(h.id, takeHandoffAction)}>Take it</button> : null}
                 <button className="btn" disabled={pending} onClick={() => act(h.id, doneHandoffAction)}>Done</button>
+                {canGive ? <GiveLead leadId={h.leadId} compact /> : null}
               </div>
             ) : null}
           </li>

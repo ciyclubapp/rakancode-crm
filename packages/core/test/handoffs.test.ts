@@ -3,7 +3,7 @@ import { makeDb, closeDbs } from "./db";
 import {
   withBrand, withPlatform, createBrand, loadAccess, invite, acceptInvitation, saveBranch, addSource, intakeLead,
   openMikaHandoff, handToBranch, takeHandoff, closeHandoff, expireHandoff, dueHandoffs, listHandoffs, waitingHandoffCount, branchChoices,
-  handoffRecipients, saveHandoffSettings, getHandoffSettings, HandoffError,
+  handoffRecipients, saveHandoffSettings, getHandoffSettings, giveChoices, giveLead, HandoffError,
   type Database, type AccessContext, type Tx,
 } from "../src";
 
@@ -75,6 +75,36 @@ describe("Mika's hand-overs", () => {
     await withBrand(db, { brandId: b.brandId }, (tx) => tx.query("UPDATE leads SET owner_membership_id = $2 WHERE id = $1", [lead, usjMgr.membershipId]));
     const r = await withBrand(db, { brandId: b.brandId }, (tx) => handoffRecipients(tx, b.brandId, lead, "mika", null));
     expect(r.map((x) => x.membershipId)).toEqual([usjMgr.membershipId]);
+  });
+});
+
+describe("Give to someone", () => {
+  it("gives a taken hand-off to someone in another pipeline, moving the lead there; it waits for them", async () => {
+    const lead = await newLead();
+    const other = await owner(async (tx) => {
+      const key = "licensing";
+      await tx.query(`INSERT INTO pipelines (brand_id, key, name, position, active) VALUES ($1, $2, 'Licensing', 9, true) ON CONFLICT DO NOTHING`, [b.brandId, key]);
+      const pid = (await tx.query<{ id: string }>("SELECT id FROM pipelines WHERE brand_id = $1 AND key = $2", [b.brandId, key]))[0]!.id;
+      await tx.query(`INSERT INTO stages (brand_id, pipeline_id, key, name, position) VALUES ($1, $2, 'new', 'New', 1) ON CONFLICT DO NOTHING`, [b.brandId, pid]);
+      return pid;
+    });
+    const rosy = await join("rosy@ho.test", [{ role: "sales", scopeType: "pipeline", scopeId: other }]);
+    const h = (await withBrand(db, { brandId: b.brandId }, (tx) => openMikaHandoff(tx, b.brandId, lead, null, "asked about investment")))!;
+    await owner((tx, a) => takeHandoff(tx, a, ["MY"], h.handoffId));
+    const choices = await owner((tx, a) => giveChoices(tx, a, ["MY"], lead));
+    const r = choices.find((c) => c.membershipId === rosy.membershipId)!;
+    expect(r.moveTo?.id).toBe(other);
+    expect(choices.find((c) => c.membershipId === siva.membershipId)?.moveTo).toBeNull();   // Siva works this pipeline
+    await expect(as(usjMgr.user.id, (tx, a) => giveLead(tx, a, ["MY"], lead, rosy.membershipId, other, ""))).rejects.toThrow(HandoffError);
+    const alert = await owner((tx, a) => giveLead(tx, a, ["MY"], lead, rosy.membershipId, other, "please call her"));
+    expect(alert.kind).toBe("given");
+    expect(alert.recipients.map((x) => x.membershipId)).toEqual([rosy.membershipId]);
+    // Rosy sees it waiting in her queue, the lead is in Licensing and hers, and she can take it.
+    const q = await as(rosy.user.id, (tx, a) => listHandoffs(tx, a, ["MY"], "open"));
+    expect(q.map((x) => [x.id, x.status])).toEqual([[h.handoffId, "waiting"]]);
+    const l = await withBrand(db, { brandId: b.brandId }, (tx) => tx.query<{ pipeline_id: string; o: string }>("SELECT pipeline_id, owner_membership_id AS o FROM leads WHERE id = $1", [lead]));
+    expect(l[0]).toEqual({ pipeline_id: other, o: rosy.membershipId });
+    await as(rosy.user.id, (tx, a) => takeHandoff(tx, a, ["MY"], h.handoffId));
   });
 });
 

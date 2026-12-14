@@ -36,7 +36,8 @@ export async function sendHandoffAlerts(alerts: (HandoffAlert | null | undefined
         const gw = gatewayApi();
         const from = gw ? await alertNumber(a.brandId, a.conversationId) : null;
         if (gw && from) {
-          const text = a.kind === "mika" ? `🔔 Mika handed ${a.leadName} to you${a.reason ? `: ${a.reason}` : ""}.\n${url}`
+          const text = a.kind === "given" ? `🔔 ${a.leadName} is now yours (${a.reason}). Please reply to the lead.\n${url}`
+            : a.kind === "mika" ? `🔔 Mika handed ${a.leadName} to you${a.reason ? `: ${a.reason}` : ""}.\n${url}`
             : a.kind === "branch" ? `🔔 New lead for ${a.unitName}: ${a.leadName}. Take it within ${a.minutes} min or it moves on.\n${url}`
             : `🔔 ${a.leadName} is back with HQ: ${a.reason}.\n${url}`;
           for (const r of a.recipients) {

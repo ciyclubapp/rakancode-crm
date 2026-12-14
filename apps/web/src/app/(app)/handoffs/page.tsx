@@ -3,7 +3,7 @@
 import { notFound } from "next/navigation";
 import { withBrand, listHandoffs } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext } from "@/lib/context";
+import { requireContext, allowed } from "@/lib/context";
 import { Queue, type QueueItem } from "./Queue";
 
 export default async function Handoffs({ searchParams }: { searchParams: Promise<{ show?: string; h?: string }> }) {
@@ -27,7 +27,7 @@ export default async function Handoffs({ searchParams }: { searchParams: Promise
         <a className={`chip ${closed ? "plain" : "new"}`} href="/handoffs" aria-current={!closed ? "page" : undefined}>Open</a>
         <a className={`chip ${closed ? "new" : "plain"}`} href="/handoffs?show=closed" aria-current={closed ? "page" : undefined}>Closed (7 days)</a>
       </nav>
-      <Queue items={items} closed={closed} highlight={sp.h ?? null} />
+      <Queue items={items} closed={closed} highlight={sp.h ?? null} canGive={allowed(c, "leads.reassign") && !c.readOnly} />
     </div>
   );
 }
