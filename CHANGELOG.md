@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Mika and auto-responders
+
+- On the third automatic reply from a lead's number, Mika hands the chat to the team without replying (migration 0029).
+
 ## 14 Dec 2026: Mika's daily limit per chat is a setting
 
 - Settings → Mika: 8, 20, 50, 100 or no limit per chat per day; a 20-per-hour loop guard always applies (migration 0028).

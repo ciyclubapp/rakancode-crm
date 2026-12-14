@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { makeDb, closeDbs } from "./db";
 import {
-  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot, setChatMika, setMikaChatLimit,
+  withBrand, createBrand, loadAccess, connectNumber, recordInbound, prepareSend, markSent, changePackage, runAutopilot, setAutopilot, setChatMika, setMikaChatLimit, looksAutomatic,
   type Database, type AiClient, type AiRequest, type AutopilotSend,
 } from "../src";
 
@@ -149,6 +149,43 @@ describe("Mika autopilot", () => {
     expect(await runAutopilot(db, fakeAi([ok()]), fakeSend(), await inbound("60111000010", "again"))).toMatchObject({ status: "sent", handoff: true });
     await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => setMikaChatLimit(tx, owner, 8));
   }, 60_000);
+
+  it("recognises auto-responders", () => {
+    expect(looksAutomatic("Thank you for contacting ABC Tuition! We will get back to you shortly.", [])).toBe(true);
+    expect(looksAutomatic("Terima kasih kerana menghubungi kami. Kami akan membalas secepat mungkin.", [])).toBe(true);
+    expect(looksAutomatic("Reply with 1 for fees, 2 for location", [])).toBe(true);
+    expect(looksAutomatic("My son is 9, do you have Saturday classes?", [])).toBe(false);
+    expect(looksAutomatic("ok", ["ok"])).toBe(false);  // short repeats are normal
+    expect(looksAutomatic("Hello, our team is busy right now please wait", ["Hello, our team is busy right now please wait"])).toBe(true);
+  });
+
+  it("on the third automatic reply from the lead's side, Mika hands over without replying", async () => {
+    const away = "Thank you for contacting Bright Kids Centre. We will get back to you shortly.";
+    const ok = JSON.stringify({ reply: "No problem, I'll wait for you to get back to us.", handoff: false, auto_reply: true });
+    const s1 = fakeSend();
+    expect((await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).status).toBe("sent");
+    expect((await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).status).toBe("sent");
+    const ai3 = fakeAi([ok]);
+    const m3 = await inbound("60111000011", away);
+    expect(await runAutopilot(db, ai3, s1, m3)).toEqual({ status: "skipped", reason: "auto-responder: handed over" });
+    expect(ai3.asked).toHaveLength(0);          // known pattern: no AI call needed
+    expect(s1.sent).toHaveLength(2);            // nothing sent the third time
+    const c = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ mika_handoff_at: string | null; mika_auto_replies: number }>(
+      "SELECT mika_handoff_at, mika_auto_replies FROM conversations WHERE id = $1", [m3.conversationId]));
+    expect(c[0]!.mika_handoff_at).not.toBeNull();
+    expect(c[0]!.mika_auto_replies).toBe(3);
+    // Handed over: further auto-replies are ignored.
+    expect((await runAutopilot(db, fakeAi([ok]), s1, await inbound("60111000011", away))).reason).toBe("handed over to the team");
+  });
+
+  it("Mika's own judgement counts too (an auto-reply the patterns don't know)", async () => {
+    const odd = () => JSON.stringify({ reply: "Noted, we'll wait.", handoff: false, auto_reply: true });
+    const s = fakeSend();
+    await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Hi there! Kak Ani sedang bercuti 🌴"));
+    await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Hi there! Kak Ani sedang bercuti 🌴 sampai Isnin"));
+    expect(await runAutopilot(db, fakeAi([odd()]), s, await inbound("60111000012", "Kak Ani on leave, back Monday"))).toEqual({ status: "skipped", reason: "auto-responder: handed over" });
+    expect(s.sent).toHaveLength(2);
+  });
 
   it("stays out while a person from the team is active in the chat", async () => {
     const m = await inbound("60111000004", "Hi");
