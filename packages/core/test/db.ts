@@ -20,10 +20,17 @@ export async function makeDb(): Promise<Database> {
       if (e.code !== "42710" && e.code !== "23505") throw e;   // already exists
     });
   }
-  await admin.end();
-  const owner = postgres(url.replace(/\/[^/?]*(\?|$)/, `/${name}$1`), { max: 1, onnotice: () => {} });
-  await migrate({ exec: (q) => owner.unsafe(q), query: async (q, p) => ({ rows: (await owner.unsafe(q, p as never[])) as never[] }) });
-  await owner.end();
+  // Migrations also change roles (ALTER ROLE, GRANT), which are shared by the whole server: two files
+  // migrating at once can fail with "tuple concurrently updated". One migration at a time.
+  await admin.unsafe("SELECT pg_advisory_lock(727274)");
+  try {
+    const owner = postgres(url.replace(/\/[^/?]*(\?|$)/, `/${name}$1`), { max: 1, onnotice: () => {} });
+    await migrate({ exec: (q) => owner.unsafe(q), query: async (q, p) => ({ rows: (await owner.unsafe(q, p as never[])) as never[] }) });
+    await owner.end();
+  } finally {
+    await admin.unsafe("SELECT pg_advisory_unlock(727274)");
+    await admin.end();
+  }
   const u = new URL(url);
   u.username = "rakancode_crm_web"; u.password = ""; u.pathname = `/${name}`;
   const app = postgres(u.toString(), { max: 1, prepare: false, fetch_types: false, onnotice: () => {} });
