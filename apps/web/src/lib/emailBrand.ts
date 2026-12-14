@@ -1,6 +1,8 @@
 // Who an email is from: the partner brand (white label: no Rakancode anywhere) or Rakancode itself.
 import { headers } from "next/headers";
 import { hostBrand } from "./hostBrand";
+import { withBrand, lookForHost } from "@rakancode/core";
+import { database } from "./db";
 
 export interface EmailBrand { name: string; logoUrl: string | null; accent: string; footer: string; fromName: string }
 
@@ -29,4 +31,11 @@ export function partnerEmailBrand(b: { name: string; logoPath: string | null; ac
 export async function emailBrandForHost(): Promise<EmailBrand> {
   const look = await hostBrand();
   return look ? partnerEmailBrand({ name: look.name, logoPath: look.logo, accentColor: look.accentColor }, await requestOrigin()) : RAKANCODE_EMAIL;
+}
+
+/** The email look for a brand's own address (e.g. https://crm.ciyclub.app), without a request: Rakancode's for its own addresses. */
+export async function emailBrandForOrigin(origin: string): Promise<EmailBrand> {
+  const host = new URL(origin).host;
+  const look = await withBrand(database(), {}, (tx) => lookForHost(tx, host)).catch(() => null);
+  return look ? partnerEmailBrand({ name: look.name, logoPath: look.logo, accentColor: look.accentColor }, origin) : RAKANCODE_EMAIL;
 }

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { withBrand, allowEmailRequest } from "@rakancode/core";
 import { auth } from "@/lib/auth";
 import { database } from "@/lib/db";
+import { appEnv } from "@/lib/env";
+import { requestOrigin } from "@/lib/emailBrand";
 
 async function requestReset(form: FormData) {
   "use server";
@@ -15,7 +17,12 @@ async function requestReset(form: FormData) {
   const allowed = await withBrand(database(), {}, (tx) => allowEmailRequest(tx, "password_reset", email, ip));
   if (allowed) {
     try {
-      await auth().api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" }, headers: h });
+      // Come back to the address the person is on (their brand's own address), if this deployment answers on it.
+      const origin = await requestOrigin();
+      const env = appEnv();
+      const trusted = [env.APP_URL, ...(env.TRUSTED_ORIGINS ?? "").split(",").map((o) => o.trim())].filter(Boolean);
+      const redirectTo = origin && trusted.includes(origin) ? `${origin}/reset-password` : "/reset-password";
+      await auth().api.requestPasswordReset({ body: { email, redirectTo }, headers: h });
     } catch (e) {
       // Never tell the visitor; keep the reason for us.
       console.error("password reset email failed", e instanceof Error ? e.message : String(e));

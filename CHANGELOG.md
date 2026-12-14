@@ -1,5 +1,9 @@
 # Changelog
 
+## 14 Dec 2026: Password reset emails keep the brand's address
+
+- The reset link and the email's look now come from the address the reset was asked on, carried in the link itself. The sign-in library sends the email in the background, where the request's address was no longer available, so it fell back to Rakancode's.
+
 ## 14 Dec 2026: Give a lead to someone
 
 - "Give to…" in Hand-offs and "Give to someone" on the lead page; moves the lead to the person's pipeline when needed, and alerts them.
