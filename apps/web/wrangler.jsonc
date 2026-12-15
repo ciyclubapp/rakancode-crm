@@ -18,6 +18,8 @@
         "ENVIRONMENT": "staging",
         "MAIL_FROM": "no-reply@mail.rakancode.com",
         "MAIL_FROM_NAME": "Rakancode",
+        // Brands' own sending addresses (Cloudflare Email Sending domains; set per brand in the console).
+        "MAIL_FROM_ALLOWED": "no-reply@mail.ciyclub.app",
         "APP_URL": "https://crm-staging.rakancode.com",
         "TRUSTED_ORIGINS": "https://crm-staging.ciyclub.app,https://rakancode-crm-staging.ciyclubapp.workers.dev",
         // WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN are secrets, entered by a person.
@@ -37,7 +39,7 @@
         { "pattern": "crm-staging.ciyclub.app", "custom_domain": true }
       ],
       // Cloudflare Email Service (sending domain mail.rakancode.com). This app may only send as no-reply@.
-      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mail.rakancode.com"] }],
+      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mail.rakancode.com", "no-reply@mail.ciyclub.app"] }],
       // Mika's morning brief: every hour at :30 the Worker sends the briefs of people for whom it is 8:30
       // in their brand's time zone (worker.ts → /api/cron/morning-brief).
       // Every 5 minutes: keep the WhatsApp gateway awake and alert HQ about numbers down 10+ minutes.
