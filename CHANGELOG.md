@@ -1,5 +1,9 @@
 # Changelog
 
+## 15 Dec 2026: A brand's own sending address
+
+- White-label brands can send email from their own address (Master Admin console → Sending address; migration 0031), falling back to Rakancode's if it's refused.
+
 ## 14 Dec 2026: Password reset emails keep the brand's address
 
 - The reset link and the email's look now come from the address the reset was asked on, carried in the link itself. The sign-in library sends the email in the background, where the request's address was no longer available, so it fell back to Rakancode's.

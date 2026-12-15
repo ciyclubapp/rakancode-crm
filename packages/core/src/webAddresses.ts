@@ -49,3 +49,15 @@ export async function removeWebAddress(db: Database, masterId: string, brandId: 
     await audit(tx, brandId, { type: "platform", id: masterId }, { entity: "brand", entityId: brandId, action: "remove_web_address", oldValue: { host } });
   });
 }
+
+/** The brand's own sending address (Master Admin only), or null for Rakancode's. */
+export async function setMailFrom(db: Database, masterId: string, brandId: string, raw: string, reason: string): Promise<string | null> {
+  const v = raw.trim().toLowerCase();
+  if (v && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) throw new WebAddressError("Enter an address like no-reply@mail.ciyclub.app, or leave it empty.");
+  return withPlatform(db, { masterId, brandId, mode: "write", reason, detail: { action: "set_mail_from", mail_from: v || null } }, async (tx) => {
+    const old = (await tx.query<{ mail_from: string | null }>("SELECT mail_from FROM brands WHERE id = $1", [brandId]))[0]?.mail_from ?? null;
+    await tx.query("UPDATE brands SET mail_from = $2 WHERE id = $1", [brandId, v || null]);
+    await audit(tx, brandId, { type: "platform", id: masterId }, { entity: "brand", entityId: brandId, action: "set_mail_from", field: "mail_from", oldValue: old, newValue: v || null });
+    return v || null;
+  });
+}

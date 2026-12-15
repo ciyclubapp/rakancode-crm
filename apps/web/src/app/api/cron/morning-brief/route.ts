@@ -30,10 +30,10 @@ export async function POST(req: Request): Promise<Response> {
     const ownAddress = look?.host && look.features.includes("own_web_address") ? look.host : null;
     const origin = ownAddress ? `${ownAddress.endsWith(".localhost") ? "http" : "https"}://${ownAddress}${ownAddress.endsWith(".localhost") ? ":3000" : ""}` : env.APP_URL;
     const brand = look?.features.includes("own_branding")
-      ? partnerEmailBrand({ name: d.brandName, logoPath: brandImageUrl(d.brandId, "logo", look.logo_v), accentColor: look.accent_color }, origin)
+      ? partnerEmailBrand({ name: d.brandName, logoPath: brandImageUrl(d.brandId, "logo", look.logo_v), accentColor: look.accent_color, brandId: d.brandId }, origin)
       : RAKANCODE_EMAIL;
     const e = morningBriefEmail(brand, d.brandName, d.name, d.day, d.brief, origin);
-    await sendMail({ to: d.email, toName: d.name, subject: e.subject, html: e.html, text: e.text, category: "morning-brief", fromName: brand.fromName });
+    await sendMail({ to: d.email, toName: d.name, subject: e.subject, html: e.html, text: e.text, category: "morning-brief", fromName: brand.fromName, brandId: brand.brandId });
   });
   return Response.json(report);
 }

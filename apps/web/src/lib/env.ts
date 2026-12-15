@@ -15,6 +15,8 @@ export interface AppEnv {
   MAIL_PROVIDER?: string;
   SENDGRID_API_KEY?: string;
   MAIL_FROM?: string;
+  /** Brands' own sending addresses this deployment's EMAIL binding allows (comma-separated). */
+  MAIL_FROM_ALLOWED?: string;
   MAIL_FROM_NAME?: string;
   /** WhatsApp Cloud API: a system user token, the Meta app secret (checks webhook signatures) and the
    *  verify token typed into Meta's webhook settings. All three are secrets entered by a person. */

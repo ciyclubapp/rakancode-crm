@@ -28,7 +28,7 @@ export async function sendHandoffAlerts(alerts: (HandoffAlert | null | undefined
         for (const r of a.recipients) {
           if (!r.email) continue;
           const e = handoffEmail(brand, { kind: a.kind, leadName: a.leadName, reason: a.reason, unitName: a.unitName, minutes: a.minutes, name: r.name.split(" ")[0] || r.name }, url);
-          await sendMail({ to: r.email, toName: r.name, subject: e.subject, html: e.html, text: e.text, category: "handoff", fromName: brand.fromName })
+          await sendMail({ to: r.email, toName: r.name, subject: e.subject, html: e.html, text: e.text, category: "handoff", fromName: brand.fromName, brandId: brand.brandId })
             .catch((err) => console.error("handoff email not sent", err instanceof Error ? err.message : String(err)));
         }
       }

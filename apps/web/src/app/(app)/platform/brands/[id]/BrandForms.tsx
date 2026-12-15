@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, addLinkedNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, branchAction, type PlatformResult } from "../../actions";
+import { openBrandAction, changePackageAction, changeStatusAction, connectNumberAction, addLinkedNumberAction, numberStatusAction, addWebAddressAction, removeWebAddressAction, setMailFromAction, branchAction, type PlatformResult } from "../../actions";
 
 const input = { minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" };
 
@@ -220,6 +220,27 @@ export function PlatformBranches({ brandId, branches }: { brandId: string; branc
           <BranchButton brandId={brandId} unitId={b.id} what="delete" label="Delete" />
         </div>
       ))}
+    </section>
+  );
+}
+
+export function MailFrom({ brandId, current, allowed }: { brandId: string; current: string | null; allowed: boolean }) {
+  const [s, action, pending] = useActionState<PlatformResult | null, FormData>(setMailFromAction.bind(null, brandId), null);
+  return (
+    <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 16 }}>Sending address</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+        {current ? <>Emails come from <b>{current}</b>{allowed ? "." : " once it's allowed on this server; until then, from Rakancode's address."}</> : "Emails come from Rakancode's address (no-reply@mail.rakancode.com) with this brand's name."}
+        {" "}The domain must be set up for sending in Cloudflare Email Service first.
+      </p>
+      <form action={action} style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+        <input name="mail_from" defaultValue={current ?? ""} placeholder="no-reply@mail.yourbrand.com" aria-label="Sending address" style={input} />
+        <input name="reason" placeholder="Reason" aria-label="Reason" required style={input} />
+        <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+          <Message s={s} />
+          <button className="btn primary" type="submit" disabled={pending} style={{ alignSelf: "flex-start" }}>{pending ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
     </section>
   );
 }

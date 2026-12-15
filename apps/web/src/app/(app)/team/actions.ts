@@ -22,9 +22,9 @@ async function emailInvite(c: AppContext, to: string, name: string, url: string)
   try {
     // Brands with their own branding send in their own name; Starter brands send as Rakancode.
     const own = c.packageFeatures.includes("own_branding");
-    const brand = own ? partnerEmailBrand({ name: c.brand.name, logoPath: c.brand.logo, accentColor: c.brand.accentColor }, new URL(url).origin) : RAKANCODE_EMAIL;
+    const brand = own ? partnerEmailBrand({ name: c.brand.name, logoPath: c.brand.logo, accentColor: c.brand.accentColor, brandId: c.brand.id }, new URL(url).origin) : RAKANCODE_EMAIL;
     const e = invitationEmail(brand, name, c.brand.name, c.displayName, url);
-    await sendMail({ to, toName: name, subject: e.subject, html: e.html, text: e.text, category: "invitation", fromName: brand.fromName });
+    await sendMail({ to, toName: name, subject: e.subject, html: e.html, text: e.text, category: "invitation", fromName: brand.fromName, brandId: brand.brandId });
     return { emailedTo: to };
   } catch (err) {
     console.error("invitation email failed", err instanceof Error ? err.message : String(err));

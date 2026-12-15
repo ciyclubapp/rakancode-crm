@@ -70,3 +70,11 @@ The gateway (Go, `gateway/`) runs in a Cloudflare Container started by the Worke
 2. Facebook Login for Business → Settings: Client OAuth login, Web OAuth login, Enforce HTTPS, Embedded browser OAuth login, Strict mode and Login with the JavaScript SDK all on. Add every domain the CRM is served from to Allowed domains and Valid OAuth redirect URIs.
 3. Secret `WHATSAPP_TOKEN_KEY`: 64 random characters, entered by a person. Changing it later makes the stored tokens unreadable, so brands would have to connect again.
 4. `WHATSAPP_APP_SECRET` must be the Rakancode CRM app's secret (it signs webhooks and does the code exchange).
+
+## A brand's own sending address
+
+So a white-label brand's emails don't come from mail.rakancode.com (example: CIY.Club → no-reply@mail.ciyclub.app):
+1. Cloudflare → Email Service → Email Sending → Onboard Domain: the brand's sending subdomain (e.g. `mail.ciyclub.app`). Its zone must be in this account; Cloudflare adds the DNS records.
+2. wrangler.jsonc: add the address to the `EMAIL` binding's `allowed_sender_addresses` and to the `MAIL_FROM_ALLOWED` var.
+3. Master Admin console → the brand → Sending address: enter it (with a reason).
+If Cloudflare refuses the brand's address, the email goes from Rakancode's address instead, so nothing is lost.

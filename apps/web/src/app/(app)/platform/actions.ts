@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { statusFrom, type LinkStatus } from "@/lib/linkStatus";
 import { addLinkedNumber, linkedNumberAction, linkedNumberForConsole, GatewayError, type LinkMethod } from "@rakancode/core";
 import { gatewayApi } from "@/lib/gateway";
-import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, WebAddressError, platformBranchAction, BranchError, type BrandDetail } from "@rakancode/core";
+import { openBrand, changePackage, changeStatus, connectNumber, setNumberStatus, ChannelError, addWebAddress, removeWebAddress, setMailFrom, WebAddressError, platformBranchAction, BranchError, type BrandDetail } from "@rakancode/core";
 import { database } from "@/lib/db";
+import { appEnv } from "@/lib/env";
 import { requireMaster } from "@/lib/master";
 
 export interface PlatformResult { ok: boolean; message?: string; detail?: BrandDetail }
@@ -171,4 +172,19 @@ export async function unlinkAction(brandId: string, accountId: string, _prev: Li
   }
   revalidatePath(`/platform/brands/${brandId}`);
   return { ok: true, state: "unlinked", message: "Unlinked. The phone no longer lists this device." };
+}
+
+export async function setMailFromAction(brandId: string, _prev: PlatformResult | null, form: FormData): Promise<PlatformResult> {
+  const c = await requireMaster();
+  const reason = reasonOf(form);
+  if (reason.length < 3) return { ok: false, message: "Write a reason." };
+  try {
+    const v = await setMailFrom(database(), c.user.id, brandId, String(form.get("mail_from") ?? ""), reason);
+    revalidatePath(`/platform/brands/${brandId}`);
+    const allowed = (appEnv().MAIL_FROM_ALLOWED ?? "").split(",").map((a) => a.trim().toLowerCase());
+    return { ok: true, message: !v ? "Emails will come from Rakancode's address." : allowed.includes(v) ? `Emails will come from ${v}.` : `Saved. ${v} isn't allowed on this server yet, so emails still come from Rakancode's address until it is.` };
+  } catch (e) {
+    if (e instanceof WebAddressError) return { ok: false, message: e.message };
+    throw e;
+  }
 }

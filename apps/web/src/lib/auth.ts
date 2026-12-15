@@ -44,7 +44,7 @@ export function auth() {
           console.error("reset email: using the default address", e instanceof Error ? e.message : String(e));
         }
         const e = resetPasswordEmail(brand, user.name, link);
-        await sendMail({ to: user.email, toName: user.name, subject: e.subject, html: e.html, text: e.text, category: "password_reset", fromName: brand.fromName });
+        await sendMail({ to: user.email, toName: user.name, subject: e.subject, html: e.html, text: e.text, category: "password_reset", fromName: brand.fromName, brandId: brand.brandId });
       },
     },
     socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET

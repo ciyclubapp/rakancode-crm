@@ -16,7 +16,7 @@ export async function brandMail(brandId: string): Promise<{ brand: EmailBrand; o
   const ownAddress = look?.host && look.features.includes("own_web_address") ? look.host : null;
   const origin = ownAddress ? `${ownAddress.endsWith(".localhost") ? "http" : "https"}://${ownAddress}${ownAddress.endsWith(".localhost") ? ":3000" : ""}` : env.APP_URL;
   const brand = look?.features.includes("own_branding")
-    ? partnerEmailBrand({ name: look.name, logoPath: brandImageUrl(brandId, "logo", look.logo_v), accentColor: look.accent_color }, origin)
+    ? partnerEmailBrand({ name: look.name, logoPath: brandImageUrl(brandId, "logo", look.logo_v), accentColor: look.accent_color, brandId }, origin)
     : RAKANCODE_EMAIL;
   return { brand, origin, brandName: look?.name ?? "" };
 }
