@@ -56,8 +56,8 @@ beforeAll(async () => {
   sara = crypto.randomUUID();
   await withBrand(db, { userId: sara }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'sara@mika.test', 'Sara')", [sara]));
   await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => acceptInvitation(tx, token, { id: sara, email: "sara@mika.test" }, { fullName: "Sara Sales", mobile: "0123000001", mobileCallingCode: "60" }));
-  // Cory, a coach: sees no leads at all.
-  const c = await asOwner(async (tx) => invite(tx, brand.brandId, { fullName: "Cory Coach", email: "cory@mika.test", mobile: "0123000002", mobileCallingCode: "60", roles: [{ role: "coach", scopeType: "brand" }] }, (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!));
+  // Cory, a Viewer: sees no leads at all.
+  const c = await asOwner(async (tx) => invite(tx, brand.brandId, { fullName: "Cory Coach", email: "cory@mika.test", mobile: "0123000002", mobileCallingCode: "60", roles: [{ role: "viewer", scopeType: "brand" }] }, (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!));
   cory = crypto.randomUUID();
   await withBrand(db, { userId: cory }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'cory@mika.test', 'Cory')", [cory]));
   await withBrand(db, { brandId: brand.brandId, userId: cory }, (tx) => acceptInvitation(tx, c.token, { id: cory, email: "cory@mika.test" }, { fullName: "Cory Coach", mobile: "0123000002", mobileCallingCode: "60" }));
