@@ -5,6 +5,7 @@
 - The standard Sales role now sees every lead in its scope, not only the leads it owns (migration 0033). Scoped to a pipeline: that pipeline's leads. Scoped to a country: that country's leads. Scoped to a branch: that branch's leads. Brand-wide: every lead in the countries they work in. Applies to every brand.
 - `leadScope` now understands `leads.view_pipeline` given at country and branch level.
 - Branch roles also hold `leads.view_pipeline`, so a branch owner can still give the Sales role at their branch.
+- Fix: after saving a team member, the role menus jumped back to the old pipeline until the page was reloaded (React resets a form after its action; the menus kept their first values). The form is now drawn afresh from the saved values after each save.
 
 ## 15 Dec 2026: Sales at every level can send messages
 
