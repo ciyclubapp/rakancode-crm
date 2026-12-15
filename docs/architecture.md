@@ -32,5 +32,5 @@ Better Auth, tables in schema `auth`, uuid ids. A trigger mirrors each sign-in a
 2. Lead intake (forms, ads, secret links)
 3. Messaging (WhatsApp official + QR in Cloudflare Containers, Messenger/Instagram, LINE, Telegram, SMS, TikTok, email, Slack)
 4. Mika and Mika Insights
-5. Network features (hand-off timer: done, decision 0010; branch league, lead protection), then CIY.Club goes live
+5. Network features (hand-off timer, decision 0010; branch league and lead protection, decision 0011): done. Then CIY.Club goes live
 6. Subscriptions (Stripe, PayPal)

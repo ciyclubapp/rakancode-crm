@@ -15,15 +15,16 @@ import { getLead } from "./leadQueries";
 import type { AiClient, AiResult } from "./ai";
 import { moneyOrGrant, parseJsonObject, AiError } from "./ai";
 
-export type MikaKind = "draft" | "summary" | "insight" | "brief" | "autopilot";
+export type MikaKind = "draft" | "summary" | "insight" | "brief" | "autopilot" | "league";
 export class MikaUnavailable extends Error {}
 
-const FEATURE: Record<MikaKind, string> = { draft: "ai_replies", summary: "ai_replies", insight: "insights", brief: "ai_replies", autopilot: "ai_replies" };
+const FEATURE: Record<MikaKind, string> = { draft: "ai_replies", summary: "ai_replies", insight: "insights", brief: "ai_replies", autopilot: "ai_replies", league: "insights" };
 const LIMIT: Record<MikaKind, { key: string; kinds: MikaKind[] } | null> = {
   draft: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
   summary: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
   autopilot: { key: "ai_replies_per_month", kinds: ["draft", "summary", "autopilot"] },
-  insight: { key: "insights_per_month", kinds: ["insight"] },
+  insight: { key: "insights_per_month", kinds: ["insight", "league"] },
+  league: { key: "insights_per_month", kinds: ["insight", "league"] },
   brief: null,
 };
 
@@ -169,11 +170,11 @@ export function draftPrompt(ctx: DraftContext): { system: string; user: string }
 /** Everything Mika needs to draft a reply in a conversation this person may write in. */
 export async function draftContext(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string): Promise<DraftContext | null> {
   const scope = leadScope(access, allCountries, 3);
-  const conv = (await tx.query<{ lead_id: string; country_code: string; pipeline_id: string }>(
-    `SELECT c.lead_id, l.country_code, l.pipeline_id FROM conversations c JOIN leads l ON l.id = c.lead_id
+  const conv = (await tx.query<{ lead_id: string; country_code: string; pipeline_id: string; unit_id: string | null }>(
+    `SELECT c.lead_id, l.country_code, l.pipeline_id, l.unit_id FROM conversations c JOIN leads l ON l.id = c.lead_id
       WHERE c.brand_id = $1 AND c.id = $2 AND ${scope.sql}`, [access.brandId, conversationId, ...scope.params]))[0];
   if (!conv) return null;
-  if (!can(access, "messages.send", { country: conv.country_code, pipeline: conv.pipeline_id })) return null;
+  if (!can(access, "messages.send", { country: conv.country_code, pipeline: conv.pipeline_id, unit: conv.unit_id ?? undefined })) return null;
   const facts = await leadFacts(tx, access, allCountries, conv.lead_id);
   if (!facts) return null;
   const lines = (await tx.query<ChatLine>(

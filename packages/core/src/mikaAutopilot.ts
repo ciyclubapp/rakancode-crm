@@ -280,11 +280,11 @@ export type ChatMikaMode = "auto" | "on" | "off";
  */
 export async function setChatMika(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string, mode: ChatMikaMode, resumeHours = 3): Promise<void> {
   const scope = leadScope(access, allCountries, 3);
-  const c = (await tx.query<{ lead_id: string; country_code: string; pipeline_id: string; mika_mode: string | null; mika_resume_hours: number }>(
-    `SELECT c.lead_id, l.country_code, l.pipeline_id, c.mika_mode, c.mika_resume_hours FROM conversations c JOIN leads l ON l.id = c.lead_id
+  const c = (await tx.query<{ lead_id: string; country_code: string; pipeline_id: string; unit_id: string | null; mika_mode: string | null; mika_resume_hours: number }>(
+    `SELECT c.lead_id, l.country_code, l.pipeline_id, l.unit_id, c.mika_mode, c.mika_resume_hours FROM conversations c JOIN leads l ON l.id = c.lead_id
       WHERE c.brand_id = $1 AND c.id = $2 AND ${scope.sql}`, [access.brandId, conversationId, ...scope.params]))[0];
   if (!c) throw new ChannelError("Conversation not found.");
-  if (!can(access, "messages.send", { country: c.country_code, pipeline: c.pipeline_id })) throw new ChannelError("You can't change Mika for this chat.");
+  if (!can(access, "messages.send", { country: c.country_code, pipeline: c.pipeline_id, unit: c.unit_id ?? undefined })) throw new ChannelError("You can't change Mika for this chat.");
   if (!Number.isInteger(resumeHours) || resumeHours < 0 || resumeHours > 72) throw new ChannelError("Choose between straight away and 72 hours.");
   if (mode === "on") await assertMikaAllowed(tx, access.brandId, "autopilot");
   const dbMode = mode === "auto" ? null : mode;

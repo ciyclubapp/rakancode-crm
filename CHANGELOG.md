@@ -1,5 +1,11 @@
 # Changelog
 
+## 15 Dec 2026: Branch league and lead protection (phase 5 complete)
+
+- Branch league: reply speed, follow-up, taken in time, won/lost and a score per branch; "Copy the winner" coaching by Mika.
+- Lead protection: follow-up of every lead handed to a branch, warnings when a lead looks moved off the platform, and "Who owned this lead" on every lead (migration 0032, decision 0011).
+- Fix: branch staff can reply to their branch's leads.
+
 ## 15 Dec 2026: A brand's own sending address
 
 - White-label brands can send email from their own address (Master Admin console → Sending address; migration 0031), falling back to Rakancode's if it's refused.

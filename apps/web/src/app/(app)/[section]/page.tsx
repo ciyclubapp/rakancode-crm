@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 const COMING: Record<string, [string, string]> = {
   deals: ["Deals", "Each deal's closing plan, worked with Mika. Arrives with Mika (phase 4)."],
 
-  league: ["Branch league", "How branches compare on speed and results. Arrives with network features (phase 5)."],
   newsroom: ["Mika's newsroom", "Verified news and reels Mika may share, each with its proof link. Arrives with Mika (phase 4)."],
   sequences: ["Follow-ups", "Automatic follow-up messages. Arrives with messaging (phase 3)."],
   reports: ["Reports", "Leads by source, stage and person. Arrives after lead intake."],

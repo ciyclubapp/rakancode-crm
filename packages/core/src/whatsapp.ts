@@ -157,8 +157,8 @@ export interface PreparedSend { messageId: string; to: string | null; recipient:
 /** Who may write in a conversation: they can see its lead and may send messages for it. */
 async function conversationFor(tx: Tx, access: AccessContext, allCountries: string[], conversationId: string) {
   const scope = leadScope(access, allCountries, 3);
-  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string | null; contact_user_id: string | null; phone_number_id: string | null; waba_id: string | null; country_code: string | null; pipeline_id: string | null; status: string; kind: string; channel_account_id: string; link_state: string | null }>(
-    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, c.contact_user_id, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, a.status, a.kind, a.id AS channel_account_id, a.link_state
+  const c = (await tx.query<{ id: string; lead_id: string | null; last_inbound_at: string | null; contact_phone: string | null; contact_user_id: string | null; phone_number_id: string | null; waba_id: string | null; country_code: string | null; pipeline_id: string | null; unit_id: string | null; status: string; kind: string; channel_account_id: string; link_state: string | null }>(
+    `SELECT c.id, c.lead_id, c.last_inbound_at, c.contact_phone, c.contact_user_id, a.phone_number_id, a.waba_id, l.country_code, l.pipeline_id, l.unit_id, a.status, a.kind, a.id AS channel_account_id, a.link_state
        FROM conversations c JOIN channel_accounts a ON a.id = c.channel_account_id LEFT JOIN leads l ON l.id = c.lead_id
       WHERE c.brand_id = $1 AND c.id = $2 AND l.id IS NOT NULL AND ${scope.sql}`,
     [access.brandId, conversationId, ...scope.params]))[0];
@@ -170,7 +170,7 @@ export async function prepareSend(tx: Tx, access: AccessContext, allCountries: s
   const c = await conversationFor(tx, access, allCountries, conversationId);
   if (!c) throw new ChannelError("Conversation not found.");
   if (c.status !== "active") throw new ChannelError("This WhatsApp number is paused or disconnected.");
-  if (!can(access, "messages.send", { country: c.country_code ?? undefined, pipeline: c.pipeline_id ?? undefined })) throw new ChannelError("You can't send messages here.");
+  if (!can(access, "messages.send", { country: c.country_code ?? undefined, pipeline: c.pipeline_id ?? undefined, unit: c.unit_id ?? undefined })) throw new ChannelError("You can't send messages here.");
   if (out.kind === "text") {
     const body = out.body.trim();
     if (!body) throw new ChannelError("Write a message.");

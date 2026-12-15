@@ -1,6 +1,6 @@
 // One lead: who, where it stands, its fields, and its timeline. Phone first.
 import { notFound } from "next/navigation";
-import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings } from "@rakancode/core";
+import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings, ownershipHistory } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { addNoteAction } from "../actions";
@@ -29,10 +29,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     const branchesOn = c.packageFeatures.includes("handoff_timer") && allowed(c, "leads.reassign", { country: l.country_code, pipeline: l.pipeline_id }) && !c.readOnly && l.outcome === "open";
     return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id),
       branches: branchesOn ? await branchChoices(tx, c.brand.id, l.id) : [], handoff: branchesOn ? await getHandoffSettings(tx, c.brand.id) : null,
+      owners: await ownershipHistory(tx, c.brand.id, l.id),
       unitName: (await tx.query<{ name: string }>("SELECT u.name FROM leads l JOIN units u ON u.id = l.unit_id WHERE l.id = $1", [l.id]))[0]?.name ?? null };
   });
   if (!found) notFound();
-  const { lead, numbers, chat, insight, branches, handoff, unitName } = found;
+  const { lead, numbers, chat, insight, branches, handoff, unitName, owners } = found;
   const mika = mikaStatus(c.packageFeatures);
   const mayEdit = allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId;
   const stageName = (stageId: unknown) => lead.stages.find((s) => s.key === stageId)?.name;
@@ -85,6 +86,19 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </>
         ) : null}
       </section>
+
+      {owners.length ? (
+        <section className="card">
+          <h2 style={{ marginTop: 0, fontSize: 16 }}>Who owned this lead</h2>
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
+            {owners.map((o, i) => (
+              <li key={i}><b>{o.owner ?? "Nobody"}</b>{o.branch ? <> · {o.branch}</> : null}
+                <span className="muted"> · {new Date(o.started_at).toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" })}
+                {o.ended_at ? ` to ${new Date(o.ended_at).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" })}` : " · now"}</span></li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       <section className="card">
         <h2 style={{ marginTop: 0, fontSize: 16 }}>Timeline</h2>
