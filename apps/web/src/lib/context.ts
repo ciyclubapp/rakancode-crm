@@ -85,6 +85,21 @@ export function allowed(c: AppContext, permission: string, target?: { country?: 
   return can(c.access, permission, target);
 }
 
+/**
+ * Whether someone holds a permission anywhere (whole brand, a country, a pipeline or a branch). For showing a
+ * button or page; the action itself then checks the permission against the exact lead.
+ */
+export function allowedAnywhere(c: AppContext, permission: string): boolean {
+  if (c.access.isOwner || c.access.isSuperAdmin) return true;
+  if (permission === "prices.see" && c.access.canSeePrices) return true;
+  return c.access.grants.some((g) => g.permissions.includes(permission) || g.permissions.includes("*"));
+}
+
+/** A permission for one lead: its country, pipeline and branch. */
+export function allowedForLead(c: AppContext, permission: string, lead: { country_code: string; pipeline_id: string; unit_id?: string | null }): boolean {
+  return can(c.access, permission, { country: lead.country_code, pipeline: lead.pipeline_id, unit: lead.unit_id ?? undefined });
+}
+
 export class ReadOnlyBrand extends Error {
   constructor() { super("This account is read-only for now. Please contact your account owner."); }
 }

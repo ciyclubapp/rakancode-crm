@@ -7,7 +7,7 @@ import { MikaLeadCard } from "@/components/MikaLeadCard";
 import { MikaChatSwitch } from "@/components/MikaChatSwitch";
 import { mikaStatus } from "@/lib/ai";
 import { database } from "@/lib/db";
-import { requireContext, allowed } from "@/lib/context";
+import { requireContext, allowed, allowedForLead, allowedAnywhere } from "@/lib/context";
 import { whatsappApiFor } from "@/lib/whatsapp";
 import { dayLabel, timeLabel } from "@/lib/people";
 import { ConversationList, contactLabel, Avatar, StageChip } from "../ConversationList";
@@ -49,8 +49,9 @@ export default async function Thread({ params }: { params: Promise<{ id: string 
   if (api && number?.waba_id && !linked) {
     try { templates = await api.listTemplates(number.waba_id); } catch (e) { templateError = e instanceof Error ? e.message : "Couldn't load templates"; }
   }
-  const maySend = allowed(c, "messages.send") && !c.readOnly && number?.status === "active";
-  const mayEdit = lead ? (allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId) && !c.readOnly : false;
+  // Sales and everyone else who may write to leads, at any level (whole brand, country, pipeline or branch).
+  const maySend = (lead ? allowedForLead(c, "messages.send", lead) : allowedAnywhere(c, "messages.send")) && !c.readOnly && number?.status === "active";
+  const mayEdit = lead ? (allowedForLead(c, "leads.edit", lead) || lead.owner_membership_id === c.access.membershipId) && !c.readOnly : false;
   const title = contactLabel(conv);
   const handle = [conv.contact_phone ? `+${conv.contact_phone}` : null, conv.contact_username ? `@${conv.contact_username}` : null].filter(Boolean).join(" · ") || "number hidden";
   const seed = conv.lead_id ?? conv.id;

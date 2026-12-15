@@ -8,7 +8,7 @@ import {
   flattenForm, mapForm, fieldKey, type Tx,
 } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireWritableContext as requireContext, allowed, ReadOnlyBrand, type AppContext } from "@/lib/context";
+import { requireWritableContext as requireContext, allowed, allowedAnywhere, ReadOnlyBrand, type AppContext } from "@/lib/context";
 import { parseCsv } from "@/lib/csv";
 
 export interface ActionResult { ok: boolean; message?: string }
@@ -80,7 +80,7 @@ export async function addLeadAction(form: FormData): Promise<void> {
   let leadId: string | null = null;
   let error: string | null = null;
   await scoped(async (tx, c) => {
-    if (!allowed(c, "leads.edit") && !allowed(c, "leads.import")) { error = "You can't add leads."; return; }
+    if (!allowedAnywhere(c, "leads.edit") && !allowedAnywhere(c, "leads.import")) { error = "You can't add leads."; return; }
     const sourceId = await peopleSource(tx, c, pipelineKey, "manual");
     try {
       const r = await intakeLead(tx, c.brand.id, {

@@ -2,7 +2,7 @@
 import { notFound } from "next/navigation";
 import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings, ownershipHistory } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, allowed } from "@/lib/context";
+import { requireContext, allowed, allowedForLead } from "@/lib/context";
 import { addNoteAction } from "../actions";
 import { openLeadChatAction } from "../../inbox/actions";
 import { StagePicker, FieldEditor } from "./LeadControls";
@@ -26,7 +26,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const found = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
     const l = await getLead(tx, c.access, c.allCountries, id, allowed(c, "prices.see"));
     if (!l) return null;
-    const branchesOn = c.packageFeatures.includes("handoff_timer") && allowed(c, "leads.reassign", { country: l.country_code, pipeline: l.pipeline_id }) && !c.readOnly && l.outcome === "open";
+    const branchesOn = c.packageFeatures.includes("handoff_timer") && allowedForLead(c, "leads.reassign", l) && !c.readOnly && l.outcome === "open";
     return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id),
       branches: branchesOn ? await branchChoices(tx, c.brand.id, l.id) : [], handoff: branchesOn ? await getHandoffSettings(tx, c.brand.id) : null,
       owners: await ownershipHistory(tx, c.brand.id, l.id),
@@ -49,7 +49,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {lead.phone ? <a className="btn" href={`tel:+${lead.phone}`}>Call +{lead.phone}</a> : null}
           {chat ? <a className="btn primary" href={`/inbox/${chat}`}>WhatsApp chat</a>
-            : (lead.phone || lead.whatsapp_user_id) && numbers.length && allowed(c, "messages.send") && !c.readOnly ? (
+            : (lead.phone || lead.whatsapp_user_id) && numbers.length && allowedForLead(c, "messages.send", lead) && !c.readOnly ? (
               <form action={openLeadChatAction.bind(null, lead.id, numbers[0]!.id)}><button className="btn primary" type="submit">Start WhatsApp chat</button></form>
             ) : wa ? <a className="btn" href={wa} target="_blank" rel="noopener">WhatsApp</a> : null}
           {lead.email ? <a className="btn" href={`mailto:${lead.email}`}>{lead.email}</a> : null}
@@ -60,7 +60,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
         <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
-          {allowed(c, "leads.reassign", { country: lead.country_code, pipeline: lead.pipeline_id }) && !c.readOnly && lead.outcome === "open" ? <GiveLead leadId={lead.id} /> : null}
+          {allowedForLead(c, "leads.reassign", lead) && !c.readOnly && lead.outcome === "open" ? <GiveLead leadId={lead.id} /> : null}
           {handoff ? <HandToBranch leadId={lead.id} branches={branches} minutes={handoff.minutes} current={unitName} /> : null}
         </div>
       </section>

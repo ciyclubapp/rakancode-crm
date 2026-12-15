@@ -1,7 +1,7 @@
 // Leads: one pipeline at a time, filtered by stage, searchable; phone first.
 import { withBrand, listLeads } from "@rakancode/core";
 import { database } from "@/lib/db";
-import { requireContext, allowed } from "@/lib/context";
+import { requireContext, allowed, allowedAnywhere } from "@/lib/context";
 import { addLeadAction } from "./actions";
 import { ImportForm } from "./ImportForm";
 
@@ -39,7 +39,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     return `/leads?${p.toString()}`;
   };
-  const canAdd = allowed(c, "leads.edit") || allowed(c, "leads.import");
+  const canAdd = allowedAnywhere(c, "leads.edit") || allowedAnywhere(c, "leads.import");
   const chip = (active: boolean) => ({
     display: "inline-flex", alignItems: "center", gap: 6, minHeight: 36, padding: "0 12px", borderRadius: 999, textDecoration: "none", whiteSpace: "nowrap" as const,
     border: "1px solid var(--line)", background: active ? "var(--active)" : "var(--panel)", color: active ? "var(--active-ink)" : "var(--text)", fontWeight: active ? 600 : 500, fontSize: 14,
@@ -106,7 +106,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
         ))}
       </section>
 
-      {allowed(c, "leads.import") && data.current ? <ImportForm pipelineKey={data.current.key} pipelineName={data.current.name} /> : null}
+      {allowedAnywhere(c, "leads.import") && data.current ? <ImportForm pipelineKey={data.current.key} pipelineName={data.current.name} /> : null}
     </div>
   );
 }

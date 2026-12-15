@@ -97,6 +97,23 @@ describe("Branch league", () => {
   });
 });
 
+describe("Sales at every level can write to their leads", () => {
+  it("brand-wide, country, pipeline and branch sales can send", async () => {
+    const pipelineId = (await withBrand(db, { brandId: b.brandId }, (tx) => tx.query<{ id: string }>("SELECT pipeline_id AS id FROM channel_accounts a JOIN lead_sources s ON s.id = a.source_id WHERE a.id = $1", [acct])))[0]!.id;
+    const scopes: [string, string | undefined][] = [["brand", undefined], ["country", "MY"], ["pipeline", pipelineId], ["unit", usj]];
+    for (const [scopeType, scopeId] of scopes) {
+      const email = `sales-${scopeType}@lg.test`;
+      const { token } = await owner((tx, a) => invite(tx, b.brandId, { fullName: email, email, mobile: "012-345 0000", mobileCallingCode: "+60", roles: [{ role: "sales", scopeType: scopeType as "brand", scopeId }] }, a));
+      const id = crypto.randomUUID();
+      await withBrand(db, { userId: id }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, $2, $2)", [id, email]));
+      const m = await withBrand(db, { brandId: b.brandId, userId: id }, (tx) => acceptInvitation(tx, token, { id, email }, { fullName: email, mobile: "0123450000", mobileCallingCode: "60" }));
+      const l = await leadAt(usj);
+      await withBrand(db, { brandId: b.brandId }, (tx) => tx.query("UPDATE leads SET owner_membership_id = $2 WHERE id = $1", [l.leadId, m.membershipId]));
+      await reply({ userId: id }, l.conversationId, `Hello from ${scopeType} sales`);
+    }
+  });
+});
+
 describe("Lead protection", () => {
   it("shows which handed-over leads were followed up", async () => {
     const h = await owner((tx, a) => handedOverLeads(tx, a, ["MY"], "MY", 30));

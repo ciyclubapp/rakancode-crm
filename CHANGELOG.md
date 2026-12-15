@@ -1,5 +1,9 @@
 # Changelog
 
+## 15 Dec 2026: Sales at every level can send messages
+
+- The message box (and "Start WhatsApp chat", "Give to someone", adding and importing leads) checked permissions without the lead's country, pipeline or branch, so only whole-brand roles passed. Now checked against the lead, so sales scoped to a country, pipeline or branch can write to their leads.
+
 ## 15 Dec 2026: Branch league and lead protection (phase 5 complete)
 
 - Branch league: reply speed, follow-up, taken in time, won/lost and a score per branch; "Copy the winner" coaching by Mika.

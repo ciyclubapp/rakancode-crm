@@ -75,7 +75,7 @@ export async function listLeads(tx: Tx, access: AccessContext, allCountries: str
 }
 
 export interface LeadDetail extends LeadRow {
-  pipeline_id: string; pipeline_name: string; fields: Record<string, unknown>; owner_membership_id: string | null; whatsapp_user_id: string | null;
+  pipeline_id: string; pipeline_name: string; fields: Record<string, unknown>; owner_membership_id: string | null; whatsapp_user_id: string | null; unit_id: string | null;
   stages: { key: string; name: string; outcome: string; required_fields: string[] }[];
   field_defs: { key: string; label: string; type: string; sensitive: boolean }[];
   events: { kind: string; actor_type: string; actor_name: string | null; data: Record<string, unknown>; at: string }[];
@@ -85,7 +85,7 @@ export interface LeadDetail extends LeadRow {
 export async function getLead(tx: Tx, access: AccessContext, allCountries: string[], leadId: string, canSeePrices: boolean): Promise<LeadDetail | null> {
   const scope = leadScope(access, allCountries, 3);
   const row = (await tx.query<LeadDetail>(
-    `SELECT l.id, l.name, l.phone, l.email, l.whatsapp_user_id, l.whatsapp_username, l.country_code, l.fields, l.owner_membership_id, l.outcome, l.last_activity_at, l.created_at,
+    `SELECT l.id, l.name, l.phone, l.email, l.whatsapp_user_id, l.whatsapp_username, l.country_code, l.fields, l.owner_membership_id, l.outcome, l.last_activity_at, l.created_at, l.unit_id,
             p.id AS pipeline_id, p.key AS pipeline_key, p.name AS pipeline_name, s.key AS stage_key, s.name AS stage_name,
             coalesce(m.full_name, u.name) AS owner_name, src.name AS source_name
        FROM leads l JOIN pipelines p ON p.id = l.pipeline_id JOIN stages s ON s.id = l.stage_id
