@@ -1,7 +1,8 @@
 // Reading leads for the screens. Who sees what is decided here, once:
 //  - brand owners and Super Admins: every lead;
 //  - leads.view_all: every lead in their countries;
-//  - leads.view_pipeline (scoped to a pipeline or brand-wide): leads in those pipelines, their countries;
+//  - leads.view_pipeline: scoped to a pipeline, its leads (their countries); to a country, that country's leads;
+//    to a branch, that branch's leads; brand-wide, every lead in their countries;
 //  - leads.view_unit (scoped to a branch): that branch's leads;
 //  - everyone else with a role: the leads they own.
 // The brand wall in the database still applies underneath all of this.
@@ -32,6 +33,11 @@ export function leadScope(access: AccessContext, allCountries: string[], firstPa
   const pipelineIds = access.grants.filter((g) => has("leads.view_pipeline", g) && g.scope.type === "pipeline").map((g) => (g.scope as { id: string }).id);
   if (access.grants.some((g) => has("leads.view_pipeline", g) && g.scope.type === "brand")) parts.push(`l.country_code = ANY(${p(countries)}::text[])`);
   if (pipelineIds.length) parts.push(`(l.pipeline_id = ANY(${p(pipelineIds)}::uuid[]) AND l.country_code = ANY(${p(countries)}::text[]))`);
+  // Pipeline visibility given at country or branch level covers that country's or branch's leads.
+  const pipeCountries = access.grants.filter((g) => has("leads.view_pipeline", g) && g.scope.type === "country").map((g) => (g.scope as { id: string }).id).filter((c) => countries.includes(c));
+  if (pipeCountries.length) parts.push(`l.country_code = ANY(${p(pipeCountries)}::text[])`);
+  const pipeUnits = access.grants.filter((g) => has("leads.view_pipeline", g) && g.scope.type === "unit").map((g) => (g.scope as { id: string }).id);
+  if (pipeUnits.length) parts.push(`l.unit_id = ANY(${p(pipeUnits)}::uuid[])`);
   const unitIds = access.grants.filter((g) => (has("leads.view_unit", g) || has("leads.view_all", g)) && g.scope.type === "unit").map((g) => (g.scope as { id: string }).id);
   if (unitIds.length) parts.push(`l.unit_id = ANY(${p(unitIds)}::uuid[])`);
   parts.push(`l.owner_membership_id = ${p(access.membershipId)}`);

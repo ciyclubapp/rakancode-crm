@@ -108,17 +108,21 @@ describe("sending", () => {
     expect(p.to).toBe("60177778888");
   });
 
-  it("a Sales person sees only conversations of their own leads; another brand sees none", async () => {
+  it("a Sales person sees every conversation in their pipeline; another brand sees none", async () => {
     const { token } = await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, async (tx) =>
       invite(tx, brand.brandId, { fullName: "Sara Sales", email: "sara@wa.test", mobile: "0123000000", mobileCallingCode: "60", roles: [{ role: "sales", scopeType: "brand" }] }, (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!));
     const sara = crypto.randomUUID();
     await withBrand(db, { userId: sara }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'sara@wa.test', 'Sara')", [sara]));
     await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => acceptInvitation(tx, token, { id: sara, email: "sara@wa.test" }, { fullName: "Sara Sales", mobile: "0123000000", mobileCallingCode: "60" }));
     const sa = await access(brand.brandId, sara);
-    expect(await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => listConversations(tx, sa, ["MY"]))).toHaveLength(0);
+    const before = await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => listConversations(tx, sa, ["MY"]));
+    const oacc = await access(brand.brandId, brand.ownerId);
+    const ownerSees = await withBrand(db, { brandId: brand.brandId, userId: brand.ownerId }, (tx) => listConversations(tx, oacc, ["MY"]));
+    expect(before).toHaveLength(ownerSees.length);          // brand-wide Sales: every MY conversation, not only her own
     await inbound("wamid.sara", "60166660000", "New person", "New Person");   // routed to Sara (the only Sales, least busy)
     const mine = await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => listConversations(tx, sa, ["MY"]));
-    expect(mine.map((c) => c.contact_phone)).toEqual(["60166660000"]);
+    expect(mine.map((c) => c.contact_phone)).toContain("60166660000");
+    expect(mine).toHaveLength(before.length + 1);
     const oa = await access(other.brandId, other.ownerId);
     expect(await withBrand(db, { brandId: other.brandId, userId: other.ownerId }, (tx) => listConversations(tx, oa, ["MY"]))).toHaveLength(0);
   });

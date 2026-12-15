@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Sales see every lead in their pipeline
+
+- The standard Sales role now sees every lead in its scope, not only the leads it owns (migration 0033). Scoped to a pipeline: that pipeline's leads. Scoped to a country: that country's leads. Scoped to a branch: that branch's leads. Brand-wide: every lead in the countries they work in. Applies to every brand.
+- `leadScope` now understands `leads.view_pipeline` given at country and branch level.
+- Branch roles also hold `leads.view_pipeline`, so a branch owner can still give the Sales role at their branch.
+
 ## 15 Dec 2026: Sales at every level can send messages
 
 - The message box (and "Start WhatsApp chat", "Give to someone", adding and importing leads) checked permissions without the lead's country, pipeline or branch, so only whole-brand roles passed. Now checked against the lead, so sales scoped to a country, pipeline or branch can write to their leads.

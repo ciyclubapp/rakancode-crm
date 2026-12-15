@@ -110,6 +110,14 @@ describe("Sales at every level can write to their leads", () => {
       const l = await leadAt(usj);
       await withBrand(db, { brandId: b.brandId }, (tx) => tx.query("UPDATE leads SET owner_membership_id = $2 WHERE id = $1", [l.leadId, m.membershipId]));
       await reply({ userId: id }, l.conversationId, `Hello from ${scopeType} sales`);
+      // They also see leads in their scope that aren't theirs.
+      const other = await leadAt(usj);
+      const seen = await as(id, (tx, a) => tx.query("SELECT 1 FROM leads l WHERE l.id = $1", [other.leadId]).then(async () => {
+        const { leadScope } = await import("../src/leadQueries");
+        const sc = leadScope(a, ["MY"], 2);
+        return (await tx.query(`SELECT 1 FROM leads l WHERE l.id = $1 AND ${sc.sql}`, [other.leadId, ...sc.params])).length;
+      }));
+      expect([scopeType, seen]).toEqual([scopeType, 1]);
     }
   });
 });
@@ -118,7 +126,7 @@ describe("Lead protection", () => {
   it("shows which handed-over leads were followed up", async () => {
     const h = await owner((tx, a) => handedOverLeads(tx, a, ["MY"], "MY", 30));
     expect(h.filter((x) => x.branch === "Setia Alam" && x.state === "not_followed")).toHaveLength(1);
-    expect(h.find((x) => x.branch === "USJ")!.state).toBe("followed");
+    expect(h.some((x) => x.branch === "USJ" && x.state === "followed")).toBe(true);
   });
 
   it("warns about contact details sent and leads closed without a reply", async () => {

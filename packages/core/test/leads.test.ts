@@ -196,7 +196,7 @@ describe("form wordings", () => {
 });
 
 describe("who sees which leads", () => {
-  it("owner sees all; ops in MY sees MY leads only; a sales exec sees only their own", async () => {
+  it("owner sees all; ops in MY sees MY leads only; a brand-wide sales exec sees every lead, not only their own", async () => {
     const { listLeads, loadAccess } = await import("../src");
     const ownerActor: Actor = { type: "user", id: ciy.ownerId };
     // A second country, a lead there, and two staff.
@@ -227,9 +227,8 @@ describe("who sees which leads", () => {
     expect(owner).toContain("Singapore lead");
     expect(ops).toContain("Aisyah");
     expect(ops).not.toContain("Singapore lead");
-    const owned = await asCiy(async (tx) => (await tx.query<{ name: string }>("SELECT name FROM leads WHERE owner_membership_id = $1", [staff.sales.m])).map((r) => r.name));
-    expect(sales.sort()).toEqual(owned.sort());          // exactly what they own
     expect(sales).toContain("Sales own");
-    expect(sales).not.toContain("Aisyah");               // someone else's
+    expect(sales).toContain("Aisyah");                   // someone else's, same pipeline and country
+    expect(sales).toContain("Singapore lead");           // brand-wide Sales: every country the app lets them work in
   });
 });

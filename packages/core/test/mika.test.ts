@@ -14,6 +14,7 @@ let acct: string;
 let leadId: string;
 let convId: string;
 let sara: string;
+let cory: string;
 const TODAY = new Date().toISOString().slice(0, 10);
 afterAll(closeDbs);
 
@@ -50,11 +51,16 @@ beforeAll(async () => {
     await tx.query("INSERT INTO pipeline_fields (brand_id, pipeline_id, key, label, type, sensitive, position) VALUES ($1, $2, 'quoted_fee', 'Quoted fee', 'money', true, 99)", [brand.brandId, p.pipeline_id]);
     await setLeadField(tx, brand.brandId, leadId, "quoted_fee", "RM 4,800", { type: "user", id: brand.ownerId });
   });
-  // Sara, Sales: sees only her own leads.
+  // Sara, Sales: sees every lead in her pipeline (brand-wide here, so all MY leads).
   const { token } = await asOwner(async (tx) => invite(tx, brand.brandId, { fullName: "Sara Sales", email: "sara@mika.test", mobile: "0123000001", mobileCallingCode: "60", roles: [{ role: "sales", scopeType: "brand" }] }, (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!));
   sara = crypto.randomUUID();
   await withBrand(db, { userId: sara }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'sara@mika.test', 'Sara')", [sara]));
   await withBrand(db, { brandId: brand.brandId, userId: sara }, (tx) => acceptInvitation(tx, token, { id: sara, email: "sara@mika.test" }, { fullName: "Sara Sales", mobile: "0123000001", mobileCallingCode: "60" }));
+  // Cory, a coach: sees no leads at all.
+  const c = await asOwner(async (tx) => invite(tx, brand.brandId, { fullName: "Cory Coach", email: "cory@mika.test", mobile: "0123000002", mobileCallingCode: "60", roles: [{ role: "coach", scopeType: "brand" }] }, (await loadAccess(tx, brand.brandId, brand.ownerId, TODAY))!));
+  cory = crypto.randomUUID();
+  await withBrand(db, { userId: cory }, (tx) => tx.query("INSERT INTO users (id, email, name) VALUES ($1, 'cory@mika.test', 'Cory')", [cory]));
+  await withBrand(db, { brandId: brand.brandId, userId: cory }, (tx) => acceptInvitation(tx, c.token, { id: cory, email: "cory@mika.test" }, { fullName: "Cory Coach", mobile: "0123000002", mobileCallingCode: "60" }));
 }, 120_000);
 
 describe("the money and grant guard", () => {
@@ -102,7 +108,7 @@ describe("reply drafts", () => {
   });
 
   it("someone who can't see the conversation gets nothing; a sent draft is marked", async () => {
-    const r = await mikaDraft(db, { brandId: brand.brandId, userId: sara }, await access(sara), ["MY"], convId, fakeAi(["x"]));
+    const r = await mikaDraft(db, { brandId: brand.brandId, userId: cory }, await access(cory), ["MY"], convId, fakeAi(["x"]));
     expect(r).toMatchObject({ ok: false, reason: "not_found" });
     const a = await access();
     const p = await asOwner((tx) => prepareSend(tx, a, ["MY"], convId, { kind: "text", body: "Hi Aisyah! Saturday trial?", mikaDraft: "edited" }));
@@ -157,9 +163,9 @@ describe("Mika Insights", () => {
     expect(r.result.total).toBe(1);
     expect(r.result.answer).toContain("1 lead");
     expect(r.result.chart).toBe("bar");
-    // Sara owns none of them: her answer counts nothing.
-    const s = await ask(sara, fakeAi([plan, "No leads."]));
-    expect(s.ok && s.result.total).toBe(0);
+    // Sara (Sales) sees every lead in her pipeline, so she counts it too, though she owns none.
+    const s = await ask(sara, fakeAi([plan, "1 lead."]));
+    expect(s.ok && s.result.total).toBe(1);
     // Off-menu questions are turned down politely.
     expect(await ask(brand.ownerId, fakeAi([`{"unsupported": "I can count leads by source, stage, owner or month."}`]))).toMatchObject({ ok: false, message: expect.stringMatching(/count leads/) });
   });
