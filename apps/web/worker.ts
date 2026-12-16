@@ -52,6 +52,8 @@ export default {
     // Every minute: branch hand-offs whose clock ran out move on (decision 0010).
     if (controller.cron === "* * * * *") {
       internal(env, ctx, "/api/cron/handoffs", "hand-off timer");
+      // Instant Form leads whose fetch failed, or that waited for a pipeline (decision 0012).
+      internal(env, ctx, "/api/cron/meta-leads", "instant form retries");
       return;
     }
     if (controller.cron === "30 * * * *") {

@@ -29,7 +29,7 @@ Better Auth, tables in schema `auth`, uuid ids. A trigger mirrors each sign-in a
 ## Build phases
 
 1. Foundation (this code): tenancy, sign-in, roles, packages, app shell
-2. Lead intake (forms, ads, secret links)
+2. Lead intake (forms, ads, secret links): website forms and imports; Meta Instant Forms added 16 Dec 2026 (decision 0012)
 3. Messaging (WhatsApp official + QR in Cloudflare Containers, Messenger/Instagram, LINE, Telegram, SMS, TikTok, email, Slack)
 4. Mika and Mika Insights
 5. Network features (hand-off timer, decision 0010; branch league and lead protection, decision 0011): done. Then CIY.Club goes live

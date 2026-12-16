@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 — Facebook and Instagram Instant Forms
+
+- Lead sources → "Connect Facebook Pages": a Page admin connects the brand's Pages once; each Instant Form gets a pipeline (migration 0034, decision 0012).
+- New submissions arrive within seconds through Meta's webhook (`/api/meta/webhook`), with every answer kept and the ad, campaign and platform it came from.
+- Nothing is lost: failed fetches retry every minute, leads from a form without a pipeline wait until it gets one, a Page whose token stops working is flagged "Needs connecting again". "Bring in last 30 days" per form.
+- Page tokens are stored sealed (`WHATSAPP_TOKEN_KEY`); new setting `META_LEADS_CONFIG_ID`.
+
 ## 2026-12-15 — Sales see every lead in their pipeline
 
 - The standard Sales role now sees every lead in its scope, not only the leads it owns (migration 0033). Scoped to a pipeline: that pipeline's leads. Scoped to a country: that country's leads. Scoped to a branch: that branch's leads. Brand-wide: every lead in the countries they work in. Applies to every brand.

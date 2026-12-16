@@ -28,6 +28,8 @@
         // WHATSAPP_TOKEN_KEY (seals each brand's Meta token) is a secret, entered by a person.
         "META_APP_ID": "5173504279543369",
         "WHATSAPP_ES_CONFIG_ID": "2142639056375192",
+        // Meta Instant Forms: the Facebook Login for Business configuration for connecting Pages (set once made).
+        "META_LEADS_CONFIG_ID": "",
         // Numbers that must never be linked by QR (Meta Verified numbers), digits, comma-separated.
         // GATEWAY_SECRET and GATEWAY_DATABASE_URL are secrets, entered by a person.
         "NEVER_LINK": "601156652055"

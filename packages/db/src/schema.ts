@@ -152,6 +152,19 @@ export const leadSources = pgTable("lead_sources", {
   pipelineId: uuid("pipeline_id").notNull(), countryCode: text("country_code"), unitId: uuid("unit_id"), ownerRole: text("owner_role"), site: text("site"),
   linkHash: text("link_hash"), linkHint: text("link_hint"), linkCreatedAt: timestamp("link_created_at", { withTimezone: true }),
   linkCreatedBy: uuid("link_created_by"), active: boolean("active").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  metaPageId: text("meta_page_id"), metaFormId: text("meta_form_id"),
+});
+// Meta Instant Forms (0034): connected Pages (token sealed) and the leads Meta told us about.
+export const metaPages = pgTable("meta_pages", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pageId: text("page_id").notNull(), name: text("name").notNull(),
+  tokenCipher: text("token_cipher"), status: text("status").notNull(), lastError: text("last_error"), connectedBy: uuid("connected_by"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull(), lastLeadAt: timestamp("last_lead_at", { withTimezone: true }),
+});
+export const metaLeadEvents = pgTable("meta_lead_events", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pageId: text("page_id").notNull(), formId: text("form_id").notNull(),
+  leadgenId: text("leadgen_id").notNull(), adId: text("ad_id"), status: text("status").notNull(), tries: integer("tries").notNull(),
+  lastError: text("last_error"), leadId: uuid("lead_id"), receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }).notNull(), doneAt: timestamp("done_at", { withTimezone: true }),
 });
 export const leads = pgTable("leads", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), stageId: uuid("stage_id").notNull(),

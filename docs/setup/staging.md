@@ -71,6 +71,14 @@ The gateway (Go, `gateway/`) runs in a Cloudflare Container started by the Worke
 3. Secret `WHATSAPP_TOKEN_KEY`: 64 random characters, entered by a person. Changing it later makes the stored tokens unreadable, so brands would have to connect again.
 4. `WHATSAPP_APP_SECRET` must be the Rakancode CRM app's secret (it signs webhooks and does the code exchange).
 
+## Meta Instant Forms (decision 0012)
+
+1. Meta app Rakancode CRM → Facebook Login for Business → Configurations → Create: name "Connect Pages for lead ads", login variation **General**, token **User access token**, expiry **Never** if offered, permissions pages_show_list, pages_read_engagement, pages_manage_metadata, pages_manage_ads, leads_retrieval, ads_read. Put the configuration ID in `META_LEADS_CONFIG_ID` (wrangler.jsonc, not a secret).
+2. Meta app → Webhooks → choose **Page** → Subscribe to this object: callback URL `https://crm-staging.rakancode.com/api/meta/webhook`, the same verify token as WhatsApp (`WHATSAPP_VERIFY_TOKEN`), then subscribe to the `leadgen` field.
+3. Meta Business Suite → Settings → Leads access (for each Page): allow the Rakancode CRM app, or leave access open.
+4. CRM → Lead sources → Connect Facebook Pages (a Page admin), tick the Pages; choose a pipeline for each form.
+5. Test: developers.facebook.com/tools/lead-ads-testing → the Page and form → Create lead → it appears in the CRM within seconds. Delete the test lead there afterwards.
+
 ## A brand's own sending address
 
 So a white-label brand's emails don't come from mail.rakancode.com (example: CIY.Club → no-reply@mail.ciyclub.app):

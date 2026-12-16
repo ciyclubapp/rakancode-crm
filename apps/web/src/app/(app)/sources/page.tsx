@@ -1,10 +1,12 @@
 // Lead sources: where leads come from, and the secret link each website form sends to.
-import { withBrand } from "@rakancode/core";
+import { withBrand, listMetaPages, leadAdsProblems } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { AddSourceForm, NewLinkButton } from "./SourceForms";
+import { InstantForms } from "./InstantForms";
+import { metaLeadsSettings } from "@/lib/metaLeads";
 
-const KIND: Record<string, string> = { form: "Website form", meta_lead_ads: "Meta lead ads", import: "Imported lists", manual: "Added by hand", chat: "Chat" };
+const KIND: Record<string, string> = { form: "Website form", meta_lead_ads: "Facebook Instant Form", import: "Imported lists", manual: "Added by hand", chat: "Chat" };
 
 export default async function Sources() {
   const c = await requireContext();
@@ -16,11 +18,13 @@ export default async function Sources() {
               (SELECT count(*)::int FROM leads l WHERE l.source_id = s.id) AS leads,
               (SELECT max(created_at) FROM leads l WHERE l.source_id = s.id) AS last
          FROM lead_sources s JOIN pipelines p ON p.id = s.pipeline_id WHERE s.active ORDER BY s.created_at`),
+    pages: manage ? await listMetaPages(tx, c.brand.id) : [],
+    problems: manage ? await leadAdsProblems(tx, c.brand.id) : { unmapped: 0, failed: 0, retrying: 0 },
   }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900 }}>
       <h1 style={{ margin: 0, fontSize: 24 }}>Lead sources</h1>
-      <p className="muted" style={{ margin: 0 }}>Each website form gets its own secret link. When someone fills in the form, the lead appears here within seconds, in the right pipeline, with the right person.</p>
+      <p className="muted" style={{ margin: 0 }}>Facebook Instant Forms connect below. Each website form gets its own secret link. When someone fills in the form, the lead appears here within seconds, in the right pipeline, with the right person.</p>
       <section className="card" style={{ padding: 0 }}>
         {data.sources.length === 0 ? <p className="muted" style={{ padding: 18, margin: 0 }}>No sources yet.</p> : data.sources.map((s) => (
           <div key={s.id} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--line)" }}>
@@ -35,6 +39,7 @@ export default async function Sources() {
           </div>
         ))}
       </section>
+      {manage ? <InstantForms settings={metaLeadsSettings()} pages={data.pages} pipelines={data.pipelines} problems={data.problems} /> : null}
       {manage ? <AddSourceForm pipelines={data.pipelines} /> : null}
     </div>
   );

@@ -30,6 +30,10 @@ export interface AppEnv {
   META_APP_ID?: string;
   WHATSAPP_ES_CONFIG_ID?: string;
   WHATSAPP_TOKEN_KEY?: string;
+  /** Meta Instant Forms (decision 0012): the Facebook Login for Business configuration that asks a Page
+   *  admin for the Pages and the leads permission (public). Page tokens are sealed with WHATSAPP_TOKEN_KEY;
+   *  the webhook is signed with WHATSAPP_APP_SECRET (the same Meta app) and verified with WHATSAPP_VERIFY_TOKEN. */
+  META_LEADS_CONFIG_ID?: string;
   /** Graph API version, e.g. v27.0. */
   WHATSAPP_GRAPH_VERSION?: string;
   /** Mika's AI model: the Anthropic API key is a secret entered by a person. AI_MODEL and AI_BASE_URL
