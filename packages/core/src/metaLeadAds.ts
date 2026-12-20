@@ -64,14 +64,14 @@ export interface ConnectedPage { pageId: string; name: string; outcome: "connect
  * Finishes "Connect Facebook Pages" with the code from the Login for Business pop-up. Connects every Page
  * the person granted (and may advertise on), subscribes our app to its leads, and stores its token sealed.
  */
-export async function connectMetaPages(db: Database, access: AccessContext, code: string, cfg: MetaLeadsConfig): Promise<ConnectedPage[]> {
+export async function connectMetaPages(db: Database, access: AccessContext, code: string, cfg: MetaLeadsConfig, redirectUri?: string): Promise<ConnectedPage[]> {
   mayManage(access);
   if (!cfg.appId || !cfg.appSecret || !cfg.tokenKey) throw new LeadAdsError("Facebook lead ads aren't set up on this server yet.");
   if (!code || code.length > 2000) throw new LeadAdsError("Facebook didn't send a sign-in code. Please try again.");
 
   // Code → user token → long-lived user token (Page tokens made from it don't expire).
   const t = await graph<{ access_token?: string }>(cfg, "GET",
-    `oauth/access_token?${new URLSearchParams({ client_id: cfg.appId, client_secret: cfg.appSecret, code })}`, null);
+    `oauth/access_token?${new URLSearchParams({ client_id: cfg.appId, client_secret: cfg.appSecret, code, ...(redirectUri ? { redirect_uri: redirectUri } : {}) })}`, null);
   if (!t.access_token) throw new MetaError("Facebook didn't return an access token.");
   let userToken = t.access_token;
   try {

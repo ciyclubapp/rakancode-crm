@@ -8,7 +8,9 @@ import { metaLeadsSettings } from "@/lib/metaLeads";
 
 const KIND: Record<string, string> = { form: "Website form", meta_lead_ads: "Facebook Instant Form", import: "Imported lists", manual: "Added by hand", chat: "Chat" };
 
-export default async function Sources() {
+export default async function Sources({ searchParams }: { searchParams: Promise<{ meta?: string; msg?: string }> }) {
+  const q = await searchParams;
+  const result = q.meta && q.msg ? { ok: q.meta === "ok", text: q.msg.slice(0, 400) } : null;
   const c = await requireContext();
   const manage = allowed(c, "sources.manage");
   const data = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({
@@ -39,7 +41,7 @@ export default async function Sources() {
           </div>
         ))}
       </section>
-      {manage ? <InstantForms settings={metaLeadsSettings()} pages={data.pages} pipelines={data.pipelines} problems={data.problems} /> : null}
+      {manage ? <InstantForms settings={metaLeadsSettings()} result={result} pages={data.pages} pipelines={data.pipelines} problems={data.problems} /> : null}
       {manage ? <AddSourceForm pipelines={data.pipelines} /> : null}
     </div>
   );

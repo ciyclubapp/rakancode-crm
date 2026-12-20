@@ -3,7 +3,7 @@
 // ids come from the browser; Page tokens and the app secret stay on the server.
 import { revalidatePath } from "next/cache";
 import {
-  withBrand, connectMetaPages, listPageForms, setFormPipeline, fetchRecentFormLeads, disconnectMetaPage,
+  withBrand, listPageForms, setFormPipeline, fetchRecentFormLeads, disconnectMetaPage,
   LeadAdsError, MetaError, type MetaFormRow,
 } from "@rakancode/core";
 import { database } from "@/lib/db";
@@ -30,22 +30,6 @@ function fail(e: unknown, what: string): { ok: false; message: string } {
   if (e instanceof MetaError) return { ok: false, message: `Facebook said: ${e.message}` };
   console.error(what, e instanceof Error ? e.message : String(e));
   return { ok: false, message: "Something went wrong. Please try again." };
-}
-
-export async function connectPagesAction(code: string): Promise<Result> {
-  const x = await ctx();
-  if ("error" in x) return { ok: false, message: x.error! };
-  try {
-    const r = await connectMetaPages(database(), x.c.access, typeof code === "string" ? code.slice(0, 2000) : "", x.cfg);
-    revalidatePath("/sources");
-    const done = r.filter((p) => p.outcome === "connected").map((p) => p.name);
-    const notes = [
-      ...r.filter((p) => p.outcome === "elsewhere").map((p) => `${p.name} is already connected to another workspace`),
-      ...r.filter((p) => p.outcome === "no_access").map((p) => `${p.name} skipped: you need to be able to advertise on it`),
-    ];
-    if (!done.length) return { ok: false, message: notes.join(". ") || "No Pages were connected." };
-    return { ok: true, message: `Connected: ${done.join(", ")}.${notes.length ? ` ${notes.join(". ")}.` : ""} Now choose a pipeline for each form.` };
-  } catch (e) { return fail(e, "connect pages failed"); }
 }
 
 export async function listFormsAction(pageRowId: string): Promise<Result<MetaFormRow[]>> {

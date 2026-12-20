@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 — Connect Facebook Pages without a pop-up
+
+- "Connect Facebook Pages" now sends the person to Facebook and back (`/api/meta/connect`) instead of opening a pop-up, which some browsers block. A random state kept in a short-lived cookie stops anyone else completing the sign-in; the result shows on Lead sources.
+- Needs each CRM address added under Valid OAuth Redirect URIs in the Meta app (e.g. `https://crm-staging.rakancode.com/api/meta/connect`).
+
 ## 2026-12-21 — Meta login configuration for lead ads (staging)
 
 - Meta app got the use case "Capture & manage ad leads with Marketing API" and the login configuration "Connect Pages for lead ads" (General, user access token). `META_LEADS_CONFIG_ID` is set in wrangler.jsonc, so "Connect Facebook Pages" shows on Lead sources.
