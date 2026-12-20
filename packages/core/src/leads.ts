@@ -225,8 +225,8 @@ async function chooseOwner(tx: Tx, brandId: string, role: string | null, country
 }
 
 export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, actor: Actor): Promise<IntakeResult> {
-  const src = (await tx.query<{ id: string; pipeline_id: string; country_code: string | null; unit_id: string | null; owner_role: string | null; active: boolean }>(
-    "SELECT id, pipeline_id, country_code, unit_id, owner_role, active FROM lead_sources WHERE brand_id = $1 AND id = $2", [brandId, input.sourceId]))[0];
+  const src = (await tx.query<{ id: string; kind: string; pipeline_id: string; country_code: string | null; unit_id: string | null; owner_role: string | null; active: boolean }>(
+    "SELECT id, kind, pipeline_id, country_code, unit_id, owner_role, active FROM lead_sources WHERE brand_id = $1 AND id = $2", [brandId, input.sourceId]))[0];
   if (!src || !src.active) throw new IntakeRejected("Unknown or closed lead source");
 
   const brand = (await tx.query<{ head_country: string | null; status: string }>("SELECT head_country, status FROM brands WHERE id = $1", [brandId]))[0];
@@ -300,6 +300,11 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'arrived', $3, $4, $5::text::jsonb)",
     [brandId, id, actor.type, actor.id ?? null, JSON.stringify({ source_id: src.id, owner_membership_id: owner })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: id, action: "create", newValue: { source_id: src.id, country: country.code, owner } });
+  // Mika's first contact (decision 0013): new leads from forms, in pipelines that have it switched on.
+  if (phone && (src.kind === "form" || src.kind === "meta_lead_ads")) {
+    const on = (await tx.query<{ first_contact: boolean }>("SELECT first_contact FROM pipelines WHERE brand_id = $1 AND id = $2", [brandId, src.pipeline_id]))[0]?.first_contact;
+    if (on) await tx.query("INSERT INTO lead_followups (brand_id, lead_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [brandId, id]);
+  }
   return { leadId: id, outcome: "created" };
 }
 

@@ -104,6 +104,14 @@ export async function leadFacts(tx: Tx, access: AccessContext, allCountries: str
     if (v === undefined || v === null || v === "") continue;
     fields.push([d.label, String(v).slice(0, 300)]);
   }
+  // Other answers from the form (not a field of the pipeline), so Mika knows what the lead asked about.
+  const extra = l.fields.extra;
+  if (extra && typeof extra === "object") {
+    for (const [k, v] of Object.entries(extra as Record<string, unknown>).slice(0, 15)) {
+      if (v === null || v === undefined || v === "" || typeof v === "object") continue;
+      fields.push([k.replace(/_/g, " ").slice(0, 80), String(v).slice(0, 300)]);
+    }
+  }
   const notes = l.events.filter((e) => e.kind === "note").slice(0, 5).map((e) => String((e.data as { text?: string }).text ?? "").slice(0, 300));
   return { name: l.name, stage: l.stage_name, pipeline: l.pipeline_name, pipelineId: l.pipeline_id, source: l.source_name, country: l.country_code, fields, notes };
 }

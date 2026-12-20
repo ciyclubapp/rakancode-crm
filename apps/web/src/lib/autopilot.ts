@@ -12,7 +12,7 @@ import { sendHandoffAlerts } from "./handoffAlerts";
 
 const WAIT_MS = 8000;
 
-function sender(brandId: string): AutopilotSend {
+export function sender(brandId: string): AutopilotSend {
   return async (p, text) => {
     if (p.kind === "whatsapp_linked") {
       const gw = gatewayApi();

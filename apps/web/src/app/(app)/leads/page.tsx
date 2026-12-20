@@ -5,7 +5,7 @@ import { requireContext, allowed, allowedAnywhere } from "@/lib/context";
 import { addLeadAction } from "./actions";
 import { ImportForm } from "./ImportForm";
 
-type Search = Promise<{ pipeline?: string; stage?: string; q?: string; mine?: string; show?: string; error?: string }>;
+type Search = Promise<{ pipeline?: string; stage?: string; q?: string; mine?: string; show?: string; kiv?: string; error?: string }>;
 
 function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -27,7 +27,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
     const current = pipelines.find((p) => p.key === q.pipeline) ?? pipelines[0];
     if (!current) return { pipelines, current: null, stages: [], leads: [], counts: new Map<string, number>() };
     const stages = await tx.query<{ key: string; name: string; outcome: string }>("SELECT key, name, outcome FROM stages WHERE pipeline_id = $1 ORDER BY position", [current.id]);
-    const all = await listLeads(tx, c.access, c.allCountries, { pipelineKey: current.key, mine: q.mine === "1", search: q.q, outcome: q.show === "closed" ? "all" : undefined, limit: 500 });
+    const all = await listLeads(tx, c.access, c.allCountries, { pipelineKey: current.key, mine: q.mine === "1", kiv: q.kiv === "1", search: q.q, outcome: q.show === "closed" ? "all" : undefined, limit: 500 });
     const counts = new Map<string, number>();
     for (const l of all) counts.set(l.stage_key, (counts.get(l.stage_key) ?? 0) + 1);
     const leads = q.stage ? all.filter((l) => l.stage_key === q.stage) : all;
@@ -35,7 +35,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
   });
   const link = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { pipeline: data.current?.key, stage: q.stage, q: q.q, mine: q.mine, show: q.show, ...over };
+    const merged = { pipeline: data.current?.key, stage: q.stage, q: q.q, mine: q.mine, show: q.show, kiv: q.kiv, ...over };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     return `/leads?${p.toString()}`;
   };
@@ -78,6 +78,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
         <input name="q" defaultValue={q.q ?? ""} placeholder="Search name, phone or email" aria-label="Search leads"
           style={{ flex: "1 1 220px", minHeight: 44, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--panel)", color: "var(--text)" }} />
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44 }}><input type="checkbox" name="mine" value="1" defaultChecked={q.mine === "1"} /> Mine</label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44 }} title="No reply to Mika's first message and two reminders"><input type="checkbox" name="kiv" value="1" defaultChecked={q.kiv === "1"} /> KIV only</label>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44 }}><input type="checkbox" name="show" value="closed" defaultChecked={q.show === "closed"} /> Include won and lost</label>
         <button className="btn" type="submit">Search</button>
       </form>
@@ -99,7 +100,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
             <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name || phoneLabel(l.phone) || l.email || (l.whatsapp_username ? `@${l.whatsapp_username}` : "WhatsApp user")}</span>
             <span className="muted" style={{ fontSize: 13 }}>{ago(l.last_activity_at)}</span>
             <span className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {l.stage_name} · {l.owner_name ?? "Nobody yet"}{l.source_name ? ` · ${l.source_name}` : ""}
+              {l.kiv_at ? "KIV · " : ""}{l.stage_name} · {l.owner_name ?? "Nobody yet"}{l.source_name ? ` · ${l.source_name}` : ""}
             </span>
             <span className="muted" style={{ fontSize: 13 }}>{l.country_code}</span>
           </a>

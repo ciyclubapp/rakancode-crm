@@ -1,9 +1,10 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit, getHandoffSettings } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit, getHandoffSettings, firstContactSettings } from "@rakancode/core";
 import { MikaInstructions } from "./MikaInstructions";
 import { MikaChatLimit } from "./MikaChatLimit";
+import { FirstContact } from "./FirstContact";
 import { HandoffSettings } from "./HandoffSettings";
 import { WhatsAppNumbers } from "./WhatsAppNumbers";
 import { embeddedSignupSettings } from "@/lib/whatsapp";
@@ -112,7 +113,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   }));
   const numbers = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => listNumbers(tx, c.brand.id));
   const mikaOn = c.packageFeatures.includes("ai_replies");
-  const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({ ...(await getMikaInstructions(tx, c.brand.id)), chatLimit: await getMikaChatLimit(tx, c.brand.id) })) : null;
+  const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({ ...(await getMikaInstructions(tx, c.brand.id)), chatLimit: await getMikaChatLimit(tx, c.brand.id), firstContact: await firstContactSettings(tx, c.brand.id) })) : null;
   const handoff = c.menus.handoffs ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getHandoffSettings(tx, c.brand.id)) : null;
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
@@ -176,6 +177,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <summary><span className="set-title">Mika</span><span className="set-sub">What Mika knows about {c.brand.name}, for drafts and summaries</span></summary>
           <div className="set-body">
             <MikaChatLimit limit={mika.chatLimit} canEdit={allowed(c, "mika.manage") && !c.readOnly} />
+            <FirstContact pipelines={mika.firstContact} canEdit={allowed(c, "mika.manage") && !c.readOnly} />
             <MikaInstructions brandName={c.brand.name} brand={mika.brand} pipelines={mika.pipelines} canEdit={allowed(c, "mika.manage") && !c.readOnly} />
           </div>
         </details>

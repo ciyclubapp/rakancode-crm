@@ -14,9 +14,11 @@ export interface LeadRow {
   id: string; name: string; phone: string | null; email: string | null; whatsapp_username: string | null; country_code: string;
   pipeline_key: string; stage_key: string; stage_name: string; outcome: string;
   owner_name: string | null; source_name: string | null; last_activity_at: string; created_at: string;
+  /** No reply to Mika's first contact and two reminders (decision 0013). */
+  kiv_at: string | null;
 }
 
-export interface LeadFilter { pipelineKey?: string; stageKey?: string; mine?: boolean; search?: string; outcome?: "open" | "won" | "lost" | "all"; limit?: number }
+export interface LeadFilter { pipelineKey?: string; stageKey?: string; mine?: boolean; kiv?: boolean; search?: string; outcome?: "open" | "won" | "lost" | "all"; limit?: number }
 
 /** SQL condition (on alias l) and params limiting leads to what this person may see. */
 export function leadScope(access: AccessContext, allCountries: string[], firstParam: number): { sql: string; params: unknown[] } {
@@ -51,6 +53,7 @@ export async function listLeads(tx: Tx, access: AccessContext, allCountries: str
   if (f.pipelineKey) add((n) => `p.key = ${n}`, f.pipelineKey);
   if (f.stageKey) add((n) => `s.key = ${n}`, f.stageKey);
   if (f.mine) add((n) => `l.owner_membership_id = ${n}`, access.membershipId);
+  if (f.kiv) where.push("l.kiv_at IS NOT NULL");
   if (f.outcome && f.outcome !== "all") add((n) => `l.outcome = ${n}`, f.outcome);
   else if (!f.outcome) where.push("l.outcome = 'open'");
   if (f.search?.trim()) {
@@ -68,7 +71,7 @@ export async function listLeads(tx: Tx, access: AccessContext, allCountries: str
   params.push(Math.min(Math.max(f.limit ?? 200, 1), 500));
   return tx.query<LeadRow>(
     `SELECT l.id, l.name, l.phone, l.email, l.whatsapp_username, l.country_code, p.key AS pipeline_key, s.key AS stage_key, s.name AS stage_name, l.outcome,
-            coalesce(m.full_name, u.name) AS owner_name, src.name AS source_name, l.last_activity_at, l.created_at
+            coalesce(m.full_name, u.name) AS owner_name, src.name AS source_name, l.last_activity_at, l.created_at, l.kiv_at
        FROM leads l
        JOIN pipelines p ON p.id = l.pipeline_id
        JOIN stages s ON s.id = l.stage_id

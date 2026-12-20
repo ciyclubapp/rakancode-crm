@@ -103,6 +103,11 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
   if (leadId) await tx.query(
     `UPDATE leads SET last_activity_at = now(), whatsapp_user_id = coalesce(whatsapp_user_id, $3), whatsapp_username = coalesce($4, whatsapp_username)
       WHERE brand_id = $1 AND id = $2`, [brandId, leadId, userId, m.username ?? null]);
+  if (leadId) {
+    // The lead wrote back: Mika's reminders stop, and the lead is no longer KIV (decision 0013).
+    await tx.query("UPDATE leads SET kiv_at = NULL WHERE brand_id = $1 AND id = $2 AND kiv_at IS NOT NULL", [brandId, leadId]);
+    await tx.query("UPDATE lead_followups SET status = 'replied', stop_reason = 'the lead replied', updated_at = now() WHERE brand_id = $1 AND lead_id = $2 AND status = 'active'", [brandId, leadId]);
+  }
   return { conversationId: conv.id, leadId, duplicate: false, messageId };
 }
 

@@ -1,6 +1,6 @@
 // One lead: who, where it stands, its fields, and its timeline. Phone first.
 import { notFound } from "next/navigation";
-import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings, ownershipHistory } from "@rakancode/core";
+import { withBrand, getLead, listNumbers, conversationForLead, getLeadInsight, branchChoices, getHandoffSettings, ownershipHistory, followupForLead } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed, allowedForLead } from "@/lib/context";
 import { addNoteAction } from "../actions";
@@ -30,10 +30,19 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     return { lead: l, numbers: (await listNumbers(tx, c.brand.id)).filter((n) => n.status === "active"), chat: await conversationForLead(tx, c.brand.id, l.id), insight: await getLeadInsight(tx, c.brand.id, l.id),
       branches: branchesOn ? await branchChoices(tx, c.brand.id, l.id) : [], handoff: branchesOn ? await getHandoffSettings(tx, c.brand.id) : null,
       owners: await ownershipHistory(tx, c.brand.id, l.id),
+      followup: await followupForLead(tx, c.brand.id, l.id),
+      kivAt: (await tx.query<{ kiv_at: string | null }>("SELECT kiv_at::text FROM leads WHERE brand_id = $1 AND id = $2", [c.brand.id, l.id]))[0]?.kiv_at ?? null,
       unitName: (await tx.query<{ name: string }>("SELECT u.name FROM leads l JOIN units u ON u.id = l.unit_id WHERE l.id = $1", [l.id]))[0]?.name ?? null };
   });
   if (!found) notFound();
-  const { lead, numbers, chat, insight, branches, handoff, unitName, owners } = found;
+  const { lead, numbers, chat, insight, branches, handoff, unitName, owners, followup, kivAt } = found;
+  // Mika's first contact (decision 0013), in a few words.
+  const STEP = ["first message due", "first message sent · reminder due", "reminder sent · last reminder due", "two reminders sent · KIV due"];
+  const followupLine = !followup ? null
+    : followup.status === "active" ? `Mika's first contact: ${STEP[followup.step]} ${when(followup.next_at)}${followup.last_error ? ` (last try: ${followup.last_error})` : ""}`
+    : followup.status === "failed" ? `Mika's first contact didn't go out: ${followup.stop_reason ?? "unknown"}`
+    : followup.status === "done" ? null
+    : `Mika's first contact stopped: ${followup.stop_reason ?? followup.status}`;
   const mika = mikaStatus(c.packageFeatures);
   const mayEdit = allowed(c, "leads.edit", { country: lead.country_code, pipeline: lead.pipeline_id }) || lead.owner_membership_id === c.access.membershipId;
   const stageName = (stageId: unknown) => lead.stages.find((s) => s.key === stageId)?.name;
@@ -57,7 +66,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
         <div className="muted" style={{ fontSize: 14 }}>
           {lead.country_code} · with {lead.owner_name ?? "nobody yet"}{lead.source_name ? ` · from ${lead.source_name}` : ""} · since {when(lead.created_at)}
+          {kivAt ? <b style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "var(--hero)", color: "var(--text)" }} title="No reply to Mika's first message and two reminders">KIV since {when(kivAt)}</b> : null}
         </div>
+        {followupLine ? <div className={followup?.status === "failed" ? "error" : "muted"} style={{ fontSize: 13 }}>{followupLine}</div> : null}
         <StagePicker leadId={lead.id} current={lead.stage_key} stages={lead.stages} disabled={!mayEdit} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
           {allowedForLead(c, "leads.reassign", lead) && !c.readOnly && lead.outcome === "open" ? <GiveLead leadId={lead.id} /> : null}

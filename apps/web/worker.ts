@@ -54,6 +54,8 @@ export default {
       internal(env, ctx, "/api/cron/handoffs", "hand-off timer");
       // Instant Form leads whose fetch failed, or that waited for a pipeline (decision 0012).
       internal(env, ctx, "/api/cron/meta-leads", "instant form retries");
+      // Mika's first message to new form leads, her reminders and KIV (decision 0013).
+      internal(env, ctx, "/api/cron/followups", "first contact");
       return;
     }
     if (controller.cron === "30 * * * *") {

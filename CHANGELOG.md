@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Mika's first contact with new form leads
+
+- Settings → Mika → First contact (per pipeline, off by default): a new website-form or Instant Form lead gets a WhatsApp message written by Mika within a minute, from the pipeline's number linked by QR (migration 0035, decision 0013).
+- No reply: a reminder after 1 day and after 3 days, then the lead is marked KIV after 5 days. Stops when the lead replies, the team writes, Mika is stopped for the chat, or the lead is closed.
+- KIV badge on the lead page, "KIV only" filter and marker in the leads list. Mika now also sees a form's other answers.
+
 ## 2026-12-16 — Facebook and Instagram Instant Forms
 
 - Lead sources → "Connect Facebook Pages": a Page admin connects the brand's Pages once; each Instant Form gets a pipeline (migration 0034, decision 0012).
