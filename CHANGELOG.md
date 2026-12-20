@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Meta login configuration for lead ads (staging)
+
+- Meta app got the use case "Capture & manage ad leads with Marketing API" and the login configuration "Connect Pages for lead ads" (General, user access token). `META_LEADS_CONFIG_ID` is set in wrangler.jsonc, so "Connect Facebook Pages" shows on Lead sources.
+
 ## 2026-12-21 — Mika's first contact with new form leads
 
 - Settings → Mika → First contact (per pipeline, off by default): a new website-form or Instant Form lead gets a WhatsApp message written by Mika within a minute, from the pipeline's number linked by QR (migration 0035, decision 0013).

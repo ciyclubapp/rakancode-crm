@@ -73,7 +73,7 @@ The gateway (Go, `gateway/`) runs in a Cloudflare Container started by the Worke
 
 ## Meta Instant Forms (decision 0012)
 
-1. Meta app Rakancode CRM → Facebook Login for Business → Configurations → Create: name "Connect Pages for lead ads", login variation **General**, token **User access token**, expiry **Never** if offered, permissions pages_show_list, pages_read_engagement, pages_manage_metadata, pages_manage_ads, leads_retrieval, ads_read. Put the configuration ID in `META_LEADS_CONFIG_ID` (wrangler.jsonc, not a secret).
+1. Meta app Rakancode CRM → Facebook Login for Business → Configurations → Create: name "Connect Pages for lead ads", login variation **General**, token **User access token**, expiry **Never** if offered, permissions pages_show_list, pages_read_engagement, pages_manage_metadata, pages_manage_ads, leads_retrieval, ads_read. The app first needs the use case "Capture & manage ad leads with Marketing API" (Use cases → Add), or these permissions are not offered; pages_manage_metadata is not offered in the configuration and is not needed to connect. Put the configuration ID in `META_LEADS_CONFIG_ID` (wrangler.jsonc, not a secret; staging value is 1120401331024303).
 2. Meta app → Webhooks → choose **Page** → Subscribe to this object: callback URL `https://crm-staging.rakancode.com/api/meta/webhook`, the same verify token as WhatsApp (`WHATSAPP_VERIFY_TOKEN`), then subscribe to the `leadgen` field.
 3. Meta Business Suite → Settings → Leads access (for each Page): allow the Rakancode CRM app, or leave access open.
 4. CRM → Lead sources → Connect Facebook Pages (a Page admin), tick the Pages; choose a pipeline for each form.
