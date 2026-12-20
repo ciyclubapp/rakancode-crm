@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Lead sources can be edited
+
+- Lead sources → **Edit** on each source: change its name and its info/website note; website forms can also change their pipeline. The key and secret link stay the same. Each change is audited. Re-mapping an Instant Form no longer resets a name you edited.
+
 ## 2026-12-21 — Choose which Facebook Pages to connect, and disconnect in bulk
 
 - After Facebook, "Connect Facebook Pages" now shows every Page Facebook shared, with a search box, Select all / none and **Connect selected (n)**. Nothing is connected or subscribed until Pages are ticked. Pages already connected, taken by another workspace, or without advertiser access are shown greyed out.

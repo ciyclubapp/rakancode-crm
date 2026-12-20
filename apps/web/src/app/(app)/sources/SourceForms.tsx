@@ -1,7 +1,7 @@
 "use client";
 // Secret links are shown once, here, right after they are made. Only a hash is kept.
 import { useActionState, useState, useTransition } from "react";
-import { addSourceAction, newLinkAction, type LinkResult } from "./actions";
+import { addSourceAction, newLinkAction, updateSourceAction, type LinkResult } from "./actions";
 
 function ShowOnce({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -49,5 +49,35 @@ export function NewLinkButton({ sourceId, hasLink }: { sourceId: string; hasLink
     <button type="button" className="btn" disabled={pending} onClick={() => (hasLink ? setConfirming(true) : make())}>
       {pending ? "Making…" : hasLink ? "Replace link" : "Make link"}
     </button>
+  );
+}
+
+/** Edit a source's name, note and (website forms only) pipeline, in place. */
+export function EditSource({ id, name, site, kind, pipelineKey, pipelines }: {
+  id: string; name: string; site: string | null; kind: string; pipelineKey: string; pipelines: { key: string; name: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState(name);
+  const [s, setS] = useState(site ?? "");
+  const [p, setP] = useState(pipelineKey);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>Edit</button>;
+  const save = () => start(async () => {
+    const r = await updateSourceAction(id, { name: n, site: s, pipeline: kind === "form" ? p : undefined });
+    if (r.ok) { setOpen(false); setErr(null); } else setErr(r.message ?? "Could not save.");
+  });
+  return (
+    <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 8, paddingTop: 8 }}>
+      <label className="field">Name<input value={n} onChange={(e) => setN(e.target.value)} maxLength={120} /></label>
+      <label className="field">Info / website (for your reference)<input value={s} onChange={(e) => setS(e.target.value)} maxLength={200} /></label>
+      {kind === "form" ? <label className="field">Leads go to<select value={p} onChange={(e) => setP(e.target.value)}>{pipelines.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select></label>
+        : kind === "meta_lead_ads" ? <span className="muted" style={{ fontSize: 13 }}>The pipeline for an Instant Form is chosen under Facebook and Instagram Instant Forms.</span> : null}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" disabled={pending || !n.trim()} onClick={save}>{pending ? "Saving…" : "Save"}</button>
+        <button type="button" className="btn" onClick={() => { setOpen(false); setN(name); setS(site ?? ""); setP(pipelineKey); setErr(null); }}>Cancel</button>
+      </div>
+      {err ? <p className="error" role="alert" style={{ margin: 0 }}>{err}</p> : null}
+    </div>
   );
 }

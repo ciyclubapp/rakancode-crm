@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { withBrand, addSource, newSourceLink, fieldKey } from "@rakancode/core";
+import { withBrand, addSource, updateSource, newSourceLink, fieldKey } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireWritableContext as requireContext, allowed, ReadOnlyBrand } from "@/lib/context";
 
@@ -44,4 +44,18 @@ export async function newLinkAction(sourceId: string): Promise<LinkResult> {
     (tx) => newSourceLink(tx, c.brand.id, sourceId, { type: "user", id: c.user.id }));
   revalidatePath("/sources");
   return { ok: true, url: `${await base()}/api/intake/${token}` };
+}
+
+export async function updateSourceAction(sourceId: string, input: { name: string; site: string; pipeline?: string }): Promise<{ ok: boolean; message?: string }> {
+  const c = await requireContext().catch((e) => { if (e instanceof ReadOnlyBrand) return null; throw e; });
+  if (!c) return { ok: false, message: new ReadOnlyBrand().message };
+  if (!allowed(c, "sources.manage")) return { ok: false, message: "You can't manage lead sources." };
+  try {
+    await withBrand(database(), { brandId: c.brand.id, userId: c.user.id },
+      (tx) => updateSource(tx, c.brand.id, String(sourceId), { name: String(input.name ?? ""), site: String(input.site ?? "") || null, pipelineKey: input.pipeline ? String(input.pipeline) : null }, { type: "user", id: c.user.id }));
+    revalidatePath("/sources");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Could not save." };
+  }
 }

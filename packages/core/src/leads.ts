@@ -161,6 +161,25 @@ export async function addSource(tx: Tx, brandId: string, s: NewSource, actor: Ac
   return id;
 }
 
+/** Edits a source's label, its note ("site") and, for website forms, its pipeline. The key and secret link never change. */
+export async function updateSource(tx: Tx, brandId: string, sourceId: string,
+  patch: { name: string; site: string | null; pipelineKey?: string | null }, actor: Actor): Promise<void> {
+  const name = patch.name.trim().slice(0, 120);
+  if (!name) throw new Error("Give the source a name.");
+  const site = patch.site?.trim().slice(0, 200) || null;
+  const cur = await tx.query<{ kind: string; name: string; site: string | null }>("SELECT kind, name, site FROM lead_sources WHERE brand_id = $1 AND id = $2", [brandId, sourceId]);
+  if (!cur[0]) throw new Error("Source not found");
+  let pipelineId: string | null = null;
+  if (patch.pipelineKey && cur[0].kind === "form") {
+    const p = await tx.query<{ id: string }>("SELECT id FROM pipelines WHERE brand_id = $1 AND key = $2 AND active", [brandId, patch.pipelineKey]);
+    if (!p[0]) throw new Error("That pipeline doesn't exist.");
+    pipelineId = p[0].id;
+  }
+  await tx.query("UPDATE lead_sources SET name = $3, site = $4, pipeline_id = coalesce($5, pipeline_id) WHERE brand_id = $1 AND id = $2", [brandId, sourceId, name, site, pipelineId]);
+  await audit(tx, brandId, actor, { entity: "lead_source", entityId: sourceId, action: "update",
+    oldValue: { name: cur[0].name, site: cur[0].site }, newValue: { name, site, pipeline: patch.pipelineKey ?? undefined } });
+}
+
 export async function sha256Hex(text: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");

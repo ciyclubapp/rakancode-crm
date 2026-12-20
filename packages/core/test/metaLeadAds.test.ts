@@ -3,7 +3,7 @@ import { makeDb, closeDbs } from "./db";
 import {
   withBrand, createBrand, loadAccess, connectMetaPages, listMetaPages, listPageForms, setFormPipeline, parseLeadgenWebhook,
   recordLeadgen, processLeadEvent, dueLeadEvents, fetchRecentFormLeads, disconnectMetaPage, disconnectMetaPages, stageMetaPages, stagedPages,
-  connectStagedPages, leadFromMeta, leadAdsProblems,
+  connectStagedPages, updateSource, addSource, leadFromMeta, leadAdsProblems,
   LeadAdsError, type Database, type MetaLeadsConfig,
 } from "../src";
 
@@ -215,5 +215,19 @@ describe("Meta Instant Forms", () => {
     // The waiting list expires.
     await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query("UPDATE meta_connect_sessions SET expires_at = now() - interval '1 minute' WHERE id = $1", [s.sessionId]));
     await expect(stagedPages(db, a, s.sessionId, cfg)).rejects.toThrow(/expired/);
+  });
+
+  it("a source's name and info can be edited, and only by its own brand", async () => {
+    const a = await accessOf(brand);
+    const actor = { type: "user" as const, id: brand.ownerId };
+    const pl = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ key: string }>("SELECT key FROM pipelines WHERE brand_id = $1 AND active ORDER BY position", [brand.brandId]));
+    const id = await withBrand(db, { brandId: brand.brandId, userId: a.userId }, (tx) => addSource(tx, brand.brandId, { key: "edit-me", name: "Old name", kind: "form", pipelineKey: pl[0]!.key, site: "old.example" }, actor));
+    await withBrand(db, { brandId: brand.brandId, userId: a.userId }, (tx) => updateSource(tx, brand.brandId, id, { name: "  New name ", site: "new.example", pipelineKey: pl[pl.length - 1]!.key }, actor));
+    const row = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ name: string; site: string; key: string }>("SELECT name, site, key FROM lead_sources WHERE id = $1", [id]));
+    expect(row[0]).toMatchObject({ name: "New name", site: "new.example", key: "edit-me" });
+    await expect(withBrand(db, { brandId: brand.brandId, userId: a.userId }, (tx) => updateSource(tx, brand.brandId, id, { name: " ", site: null }, actor))).rejects.toThrow();
+    await expect(withBrand(db, { brandId: other.brandId, userId: other.ownerId }, (tx) => updateSource(tx, other.brandId, id, { name: "Hijack", site: null }, { type: "user", id: other.ownerId }))).rejects.toThrow(/not found/);
+    const n = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ c: number }>("SELECT count(*)::int AS c FROM audit_log WHERE entity_id = $1 AND action = 'update'", [id]));
+    expect(n[0]!.c).toBe(1);
   });
 });

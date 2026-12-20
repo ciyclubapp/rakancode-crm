@@ -290,8 +290,8 @@ export async function setFormPipeline(tx: Tx, access: AccessContext,
   let id: string;
   if (existing) {
     id = existing.id;
-    await tx.query("UPDATE lead_sources SET pipeline_id = $3, name = $4, active = true, owner_role = coalesce($5, owner_role) WHERE brand_id = $1 AND id = $2",
-      [brandId, id, pipeline.id, name, f.ownerRole ?? null]);
+    await tx.query("UPDATE lead_sources SET pipeline_id = $3, active = true, owner_role = coalesce($4, owner_role) WHERE brand_id = $1 AND id = $2",
+      [brandId, id, pipeline.id, f.ownerRole ?? null]); // the name stays as the person last edited it
     await audit(tx, brandId, actor, { entity: "lead_source", entityId: id, action: "update", newValue: { meta_form_id: f.formId, pipeline: f.pipelineKey } });
   } else {
     id = crypto.randomUUID();
