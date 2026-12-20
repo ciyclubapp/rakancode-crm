@@ -60,12 +60,10 @@ const pageContext = (pageId: string) => `page:${pageId}`;
 
 export interface ConnectedPage { pageId: string; name: string; outcome: "connected" | "elsewhere" | "no_access"; }
 
-/**
- * Finishes "Connect Facebook Pages" with the code from the Login for Business pop-up. Connects every Page
- * the person granted (and may advertise on), subscribes our app to its leads, and stores its token sealed.
- */
-export async function connectMetaPages(db: Database, access: AccessContext, code: string, cfg: MetaLeadsConfig, redirectUri?: string): Promise<ConnectedPage[]> {
-  mayManage(access);
+interface GrantedPage { id: string; name: string; token: string; tasks?: string[] }
+
+/** Code from Facebook Login for Business → the Pages the person shared, each with its token. */
+async function fetchGrantedPages(cfg: MetaLeadsConfig, code: string, redirectUri?: string): Promise<GrantedPage[]> {
   if (!cfg.appId || !cfg.appSecret || !cfg.tokenKey) throw new LeadAdsError("Facebook lead ads aren't set up on this server yet.");
   if (!code || code.length > 2000) throw new LeadAdsError("Facebook didn't send a sign-in code. Please try again.");
 
@@ -82,29 +80,108 @@ export async function connectMetaPages(db: Database, access: AccessContext, code
 
   const pages = await graph<{ data?: { id: string; name?: string; access_token?: string; tasks?: string[] }[] }>(
     cfg, "GET", "me/accounts?fields=id,name,access_token,tasks&limit=100", userToken);
-  const list = (pages.data ?? []).filter((p) => ID.test(p.id) && p.access_token);
+  const list = (pages.data ?? []).filter((p) => ID.test(p.id) && p.access_token)
+    .map((p) => ({ id: p.id, name: (p.name ?? "").trim().slice(0, 120), token: p.access_token!, tasks: p.tasks }));
   if (!list.length) throw new LeadAdsError("No Facebook Pages were shared. Sign in again and tick the Pages with your Instant Forms.");
+  return list;
+}
 
-  const actor: Actor = { type: "user", id: access.userId };
+/** Reading leads needs the ADVERTISE task on the Page (admins and advertisers have it). */
+const canAdvertise = (p: GrantedPage) => !p.tasks || p.tasks.includes("ADVERTISE") || p.tasks.includes("MANAGE");
+
+/** Connects one Page: subscribes our app to its leads and stores its token sealed. */
+async function connectGranted(db: Database, access: AccessContext, p: GrantedPage, cfg: MetaLeadsConfig): Promise<ConnectedPage> {
+  if (!canAdvertise(p)) return { pageId: p.id, name: p.name, outcome: "no_access" };
+  const elsewhere = await withBrand(db, {}, (tx) => tx.query<{ b: string | null }>("SELECT brand_for_meta_page($1) AS b", [p.id]));
+  if (elsewhere[0]?.b && elsewhere[0].b !== access.brandId) return { pageId: p.id, name: p.name, outcome: "elsewhere" };
+  await graph(cfg, "POST", `${p.id}/subscribed_apps?subscribed_fields=leadgen`, p.token);
+  const cipher = await seal(cfg.tokenKey, p.token, pageContext(p.id));
+  await withBrand(db, { brandId: access.brandId, userId: access.userId }, async (tx) => {
+    const row = await tx.query<{ id: string }>(
+      `INSERT INTO meta_pages (brand_id, page_id, name, token_cipher, status, connected_by, last_error)
+       VALUES ($1, $2, $3, $4, 'connected', $5, NULL)
+       ON CONFLICT (brand_id, page_id) DO UPDATE SET name = EXCLUDED.name, token_cipher = EXCLUDED.token_cipher, status = 'connected',
+         connected_by = EXCLUDED.connected_by, connected_at = now(), last_error = NULL
+       RETURNING id`, [access.brandId, p.id, p.name, cipher, access.userId]);
+    await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "meta_page", entityId: row[0]!.id, action: "connect", newValue: { page_id: p.id, name: p.name } });
+  });
+  return { pageId: p.id, name: p.name, outcome: "connected" };
+}
+
+/**
+ * Finishes "Connect Facebook Pages" in one go: connects every Page the person shared (and may advertise on).
+ * The screen uses stageMetaPages + connectStagedPages instead, so the person chooses which Pages.
+ */
+export async function connectMetaPages(db: Database, access: AccessContext, code: string, cfg: MetaLeadsConfig, redirectUri?: string): Promise<ConnectedPage[]> {
+  mayManage(access);
+  const list = await fetchGrantedPages(cfg, code, redirectUri);
+  const out: ConnectedPage[] = [];
+  for (const p of list) out.push(await connectGranted(db, access, p, cfg));
+  return out;
+}
+
+// ---------- 1b. choosing which Pages (0036) ----------
+
+export interface StagedPage { pageId: string; name: string; state: "new" | "connected" | "elsewhere" | "no_access" }
+
+const stageContext = (id: string) => `stage:${id}`;
+
+/** Keeps the Pages Facebook shared, sealed, for 30 minutes, so the person can choose. Nothing is connected yet. */
+export async function stageMetaPages(db: Database, access: AccessContext, code: string, cfg: MetaLeadsConfig, redirectUri?: string): Promise<{ sessionId: string; count: number }> {
+  mayManage(access);
+  const list = await fetchGrantedPages(cfg, code, redirectUri);
+  const id = crypto.randomUUID();
+  const cipher = await seal(cfg.tokenKey, JSON.stringify(list), stageContext(id));
+  await withBrand(db, { brandId: access.brandId, userId: access.userId }, async (tx) => {
+    await tx.query("DELETE FROM meta_connect_sessions WHERE brand_id = $1 AND (expires_at < now() OR user_id = $2)", [access.brandId, access.userId]);
+    await tx.query("INSERT INTO meta_connect_sessions (id, brand_id, user_id, payload_cipher) VALUES ($1, $2, $3, $4)", [id, access.brandId, access.userId, cipher]);
+    await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "meta_connect_session", entityId: id, action: "stage", newValue: { pages: list.length } });
+  });
+  return { sessionId: id, count: list.length };
+}
+
+async function openStaged(db: Database, access: AccessContext, sessionId: string, cfg: MetaLeadsConfig): Promise<GrantedPage[]> {
+  if (!/^[0-9a-f-]{36}$/.test(sessionId)) throw new LeadAdsError("This list of Pages has expired. Connect with Facebook again.");
+  const row = await withBrand(db, { brandId: access.brandId, userId: access.userId }, async (tx) =>
+    (await tx.query<{ payload_cipher: string }>(
+      "SELECT payload_cipher FROM meta_connect_sessions WHERE brand_id = $1 AND id = $2 AND user_id = $3 AND expires_at > now()",
+      [access.brandId, sessionId, access.userId]))[0]);
+  if (!row) throw new LeadAdsError("This list of Pages has expired. Connect with Facebook again.");
+  return JSON.parse(await open(cfg.tokenKey, row.payload_cipher, stageContext(sessionId))) as GrantedPage[];
+}
+
+/** The Pages Facebook shared, with what each one is here (new, already connected, taken elsewhere, no access). Names only. */
+export async function stagedPages(db: Database, access: AccessContext, sessionId: string, cfg: MetaLeadsConfig): Promise<StagedPage[]> {
+  mayManage(access);
+  const list = await openStaged(db, access, sessionId, cfg);
+  const mine = await withBrand(db, { brandId: access.brandId, userId: access.userId }, (tx) =>
+    tx.query<{ page_id: string }>("SELECT page_id FROM meta_pages WHERE brand_id = $1 AND status = 'connected'", [access.brandId]));
+  const connected = new Set(mine.map((m) => m.page_id));
+  const out: StagedPage[] = [];
+  for (const p of list) {
+    let state: StagedPage["state"] = "new";
+    if (connected.has(p.id)) state = "connected";
+    else if (!canAdvertise(p)) state = "no_access";
+    else {
+      const e = await withBrand(db, {}, (tx) => tx.query<{ b: string | null }>("SELECT brand_for_meta_page($1) AS b", [p.id]));
+      if (e[0]?.b && e[0].b !== access.brandId) state = "elsewhere";
+    }
+    out.push({ pageId: p.id, name: p.name, state });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Connects only the chosen Pages from a staged list. */
+export async function connectStagedPages(db: Database, access: AccessContext, sessionId: string, pageIds: string[], cfg: MetaLeadsConfig): Promise<ConnectedPage[]> {
+  mayManage(access);
+  const want = new Set(pageIds.filter((x) => typeof x === "string" && ID.test(x)));
+  if (!want.size) throw new LeadAdsError("Tick at least one Page.");
+  const list = (await openStaged(db, access, sessionId, cfg)).filter((p) => want.has(p.id));
+  if (!list.length) throw new LeadAdsError("Those Pages weren't in Facebook's list. Connect with Facebook again.");
   const out: ConnectedPage[] = [];
   for (const p of list) {
-    const name = (p.name ?? "").trim().slice(0, 120);
-    // Reading leads needs the ADVERTISE task on the Page (admins and advertisers have it).
-    if (p.tasks && !p.tasks.includes("ADVERTISE") && !p.tasks.includes("MANAGE")) { out.push({ pageId: p.id, name, outcome: "no_access" }); continue; }
-    const elsewhere = await withBrand(db, {}, (tx) => tx.query<{ b: string | null }>("SELECT brand_for_meta_page($1) AS b", [p.id]));
-    if (elsewhere[0]?.b && elsewhere[0].b !== access.brandId) { out.push({ pageId: p.id, name, outcome: "elsewhere" }); continue; }
-    await graph(cfg, "POST", `${p.id}/subscribed_apps?subscribed_fields=leadgen`, p.access_token!);
-    const cipher = await seal(cfg.tokenKey, p.access_token!, pageContext(p.id));
-    await withBrand(db, { brandId: access.brandId, userId: access.userId }, async (tx) => {
-      const row = await tx.query<{ id: string }>(
-        `INSERT INTO meta_pages (brand_id, page_id, name, token_cipher, status, connected_by, last_error)
-         VALUES ($1, $2, $3, $4, 'connected', $5, NULL)
-         ON CONFLICT (brand_id, page_id) DO UPDATE SET name = EXCLUDED.name, token_cipher = EXCLUDED.token_cipher, status = 'connected',
-           connected_by = EXCLUDED.connected_by, connected_at = now(), last_error = NULL
-         RETURNING id`, [access.brandId, p.id, name, cipher, access.userId]);
-      await audit(tx, access.brandId, actor, { entity: "meta_page", entityId: row[0]!.id, action: "connect", newValue: { page_id: p.id, name } });
-    });
-    out.push({ pageId: p.id, name, outcome: "connected" });
+    try { out.push(await connectGranted(db, access, p, cfg)); }
+    catch (e) { console.error("connect page failed", p.id, e instanceof Error ? e.message : String(e)); out.push({ pageId: p.id, name: p.name, outcome: "no_access" }); }
   }
   return out;
 }
@@ -139,6 +216,19 @@ export async function disconnectMetaPage(db: Database, access: AccessContext, pa
     await tx.query("UPDATE lead_sources SET active = false WHERE brand_id = $1 AND meta_page_id = $2", [access.brandId, page.pageId]);
     await audit(tx, access.brandId, { type: "user", id: access.userId }, { entity: "meta_page", entityId: pageRowId, action: "disconnect", newValue: { page_id: page.pageId } });
   });
+}
+
+/** Disconnects several Pages at once. Each one is stopped on its own, so one failure doesn't block the rest. */
+export async function disconnectMetaPages(db: Database, access: AccessContext, pageRowIds: string[], cfg: MetaLeadsConfig): Promise<{ done: number; failed: number }> {
+  mayManage(access);
+  const ids = [...new Set(pageRowIds.filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/.test(x)))].slice(0, 200);
+  if (!ids.length) throw new LeadAdsError("Tick at least one Page.");
+  let done = 0, failed = 0;
+  for (const id of ids) {
+    try { await disconnectMetaPage(db, access, id, cfg); done++; }
+    catch (e) { failed++; console.error("disconnect page failed", id, e instanceof Error ? e.message : String(e)); }
+  }
+  return { done, failed };
 }
 
 // ---------- 2. forms ----------

@@ -160,6 +160,11 @@ export const metaPages = pgTable("meta_pages", {
   tokenCipher: text("token_cipher"), status: text("status").notNull(), lastError: text("last_error"), connectedBy: uuid("connected_by"),
   connectedAt: timestamp("connected_at", { withTimezone: true }).notNull(), lastLeadAt: timestamp("last_lead_at", { withTimezone: true }),
 });
+// Pages Facebook shared, waiting (sealed) for the person to choose which to connect (0036).
+export const metaConnectSessions = pgTable("meta_connect_sessions", {
+  id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), userId: uuid("user_id").notNull(), payloadCipher: text("payload_cipher").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
 export const metaLeadEvents = pgTable("meta_lead_events", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pageId: text("page_id").notNull(), formId: text("form_id").notNull(),
   leadgenId: text("leadgen_id").notNull(), adId: text("ad_id"), status: text("status").notNull(), tries: integer("tries").notNull(),

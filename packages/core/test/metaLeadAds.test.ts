@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { makeDb, closeDbs } from "./db";
 import {
   withBrand, createBrand, loadAccess, connectMetaPages, listMetaPages, listPageForms, setFormPipeline, parseLeadgenWebhook,
-  recordLeadgen, processLeadEvent, dueLeadEvents, fetchRecentFormLeads, disconnectMetaPage, leadFromMeta, leadAdsProblems,
+  recordLeadgen, processLeadEvent, dueLeadEvents, fetchRecentFormLeads, disconnectMetaPage, disconnectMetaPages, stageMetaPages, stagedPages,
+  connectStagedPages, leadFromMeta, leadAdsProblems,
   LeadAdsError, type Database, type MetaLeadsConfig,
 } from "../src";
 
@@ -175,5 +176,44 @@ describe("Meta Instant Forms", () => {
     // Every change was audited.
     const log = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ action: string }>("SELECT action FROM audit_log WHERE entity = 'meta_page'"));
     expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(["connect", "disconnect"]));
+  });
+
+  it("lets the person choose which Pages to connect, and disconnect several at once", async () => {
+    const { cfg, calls } = fakeMeta();
+    const a = await accessOf(brand);
+    // Disconnect everything in one go (also covers the bulk button).
+    const all = await withBrand(db, { brandId: brand.brandId }, (tx) => listMetaPages(tx, brand.brandId));
+    const r0 = await disconnectMetaPages(db, a, all.map((p) => p.id), cfg);
+    expect(r0).toEqual({ done: all.length, failed: 0 });
+    expect(await withBrand(db, { brandId: brand.brandId }, (tx) => listMetaPages(tx, brand.brandId))).toHaveLength(0);
+    await expect(disconnectMetaPages(db, a, [], cfg)).rejects.toThrow(LeadAdsError);
+
+    // Facebook shares three Pages; nothing is connected until the person chooses.
+    calls.length = 0;
+    await expect(stageMetaPages(db, a, "bad-code", cfg)).rejects.toThrow();
+    const s = await stageMetaPages(db, a, "good-code", cfg);
+    expect(s.count).toBe(3);
+    expect(calls.some((c) => c.endsWith("/subscribed_apps"))).toBe(false);
+    expect(await withBrand(db, { brandId: brand.brandId }, (tx) => listMetaPages(tx, brand.brandId))).toHaveLength(0);
+    const shown = await stagedPages(db, a, s.sessionId, cfg);
+    expect(shown.map((p) => [p.pageId, p.state])).toEqual([[B2C, "new"], [B2B, "new"], ["444444444", "no_access"]].sort((x, y) => (shown.find((p) => p.pageId === x[0])!.name).localeCompare(shown.find((p) => p.pageId === y[0])!.name)));
+    // Page tokens are sealed in the waiting list.
+    const raw = await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query<{ payload_cipher: string }>("SELECT payload_cipher FROM meta_connect_sessions WHERE id = $1", [s.sessionId]));
+    expect(raw[0]!.payload_cipher.includes("PAGE-TOKEN")).toBe(false);
+
+    // Another brand's owner can't use this list.
+    await expect(stagedPages(db, await accessOf(other), s.sessionId, cfg)).rejects.toThrow(LeadAdsError);
+    // Nothing ticked is refused; only the ticked Page is connected.
+    await expect(connectStagedPages(db, a, s.sessionId, [], cfg)).rejects.toThrow(LeadAdsError);
+    const done = await connectStagedPages(db, a, s.sessionId, [B2B], cfg);
+    expect(done.map((p) => [p.pageId, p.outcome])).toEqual([[B2B, "connected"]]);
+    expect(calls.filter((c) => c.endsWith("/subscribed_apps"))).toEqual([`POST ${B2B}/subscribed_apps`]);
+    const mine = await withBrand(db, { brandId: brand.brandId }, (tx) => listMetaPages(tx, brand.brandId));
+    expect(mine.map((p) => p.page_id)).toEqual([B2B]);
+    expect((await stagedPages(db, a, s.sessionId, cfg)).find((p) => p.pageId === B2B)!.state).toBe("connected");
+
+    // The waiting list expires.
+    await withBrand(db, { brandId: brand.brandId }, (tx) => tx.query("UPDATE meta_connect_sessions SET expires_at = now() - interval '1 minute' WHERE id = $1", [s.sessionId]));
+    await expect(stagedPages(db, a, s.sessionId, cfg)).rejects.toThrow(/expired/);
   });
 });

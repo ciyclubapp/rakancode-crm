@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — Choose which Facebook Pages to connect, and disconnect in bulk
+
+- After Facebook, "Connect Facebook Pages" now shows every Page Facebook shared, with a search box, Select all / none and **Connect selected (n)**. Nothing is connected or subscribed until Pages are ticked. Pages already connected, taken by another workspace, or without advertiser access are shown greyed out.
+- Connected Pages have tick boxes, Select all / none and **Disconnect selected (n)** (with a confirm). Each Page is stopped on its own and gets its own audit row.
+- The Pages Facebook shared wait in a new table `meta_connect_sessions` (migration 0036): sealed with `WHATSAPP_TOKEN_KEY`, only for the person who started it, deleted after 30 minutes or when replaced. The old connect-everything call (`connectMetaPages`) stays for tests and scripts.
+
 ## 2026-12-21 — Connect Facebook Pages without a pop-up
 
 - "Connect Facebook Pages" now sends the person to Facebook and back (`/api/meta/connect`) instead of opening a pop-up, which some browsers block. A random state kept in a short-lived cookie stops anyone else completing the sign-in; the result shows on Lead sources.

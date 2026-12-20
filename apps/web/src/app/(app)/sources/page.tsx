@@ -1,14 +1,14 @@
 // Lead sources: where leads come from, and the secret link each website form sends to.
-import { withBrand, listMetaPages, leadAdsProblems } from "@rakancode/core";
+import { withBrand, listMetaPages, leadAdsProblems, stagedPages, LeadAdsError, type StagedPage } from "@rakancode/core";
 import { database } from "@/lib/db";
 import { requireContext, allowed } from "@/lib/context";
 import { AddSourceForm, NewLinkButton } from "./SourceForms";
 import { InstantForms } from "./InstantForms";
-import { metaLeadsSettings } from "@/lib/metaLeads";
+import { metaLeadsSettings, metaLeadsConfig } from "@/lib/metaLeads";
 
 const KIND: Record<string, string> = { form: "Website form", meta_lead_ads: "Facebook Instant Form", import: "Imported lists", manual: "Added by hand", chat: "Chat" };
 
-export default async function Sources({ searchParams }: { searchParams: Promise<{ meta?: string; msg?: string }> }) {
+export default async function Sources({ searchParams }: { searchParams: Promise<{ meta?: string; msg?: string; pick?: string }> }) {
   const q = await searchParams;
   const result = q.meta && q.msg ? { ok: q.meta === "ok", text: q.msg.slice(0, 400) } : null;
   const c = await requireContext();
@@ -23,6 +23,14 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
     pages: manage ? await listMetaPages(tx, c.brand.id) : [],
     problems: manage ? await leadAdsProblems(tx, c.brand.id) : { unmapped: 0, failed: 0, retrying: 0 },
   }));
+  // The Pages Facebook just shared, waiting for the person to tick the ones to connect.
+  let staged: StagedPage[] | null = null;
+  let stagedError: string | null = null;
+  const cfg = metaLeadsConfig();
+  if (manage && q.pick && cfg) {
+    try { staged = await stagedPages(database(), c.access, q.pick, cfg); }
+    catch (e) { stagedError = e instanceof LeadAdsError ? e.message : "Couldn't open the list of Pages. Connect with Facebook again."; }
+  }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900 }}>
       <h1 style={{ margin: 0, fontSize: 24 }}>Lead sources</h1>
@@ -41,7 +49,7 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
           </div>
         ))}
       </section>
-      {manage ? <InstantForms settings={metaLeadsSettings()} result={result} pages={data.pages} pipelines={data.pipelines} problems={data.problems} /> : null}
+      {manage ? <InstantForms settings={metaLeadsSettings()} result={stagedError ? { ok: false, text: stagedError } : result} pick={staged && q.pick ? { id: q.pick, pages: staged } : null} pages={data.pages} pipelines={data.pipelines} problems={data.problems} /> : null}
       {manage ? <AddSourceForm pipelines={data.pipelines} /> : null}
     </div>
   );

@@ -43,3 +43,12 @@ to live (then staging stops receiving real leads).
 - A first WhatsApp message to a new form lead (Wabot's intro). The lead is assigned and appears on
   Mika's Desk; the follow-up sequence is the next piece.
 - Which ad a click-to-WhatsApp chat came from.
+
+## Update 21 Dec 2026: the person chooses the Pages
+
+Facebook shares every Page the person manages, which for a brand can be dozens of branch Pages. Connecting them all
+would subscribe leads from Pages nobody asked for. So `/api/meta/connect` now only **stages** the Pages: it seals
+their names and tokens in `meta_connect_sessions` (migration 0036; 30 minutes; only the person who started it) and
+sends the person to `/sources?pick=<id>`. They tick Pages and press **Connect selected**, which subscribes `leadgen`,
+seals each Page token in `meta_pages` and writes an audit row per Page. **Disconnect selected** does the reverse for
+many Pages, one at a time, so one failure doesn't block the rest.

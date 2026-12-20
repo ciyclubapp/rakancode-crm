@@ -3,7 +3,7 @@
 // ids come from the browser; Page tokens and the app secret stay on the server.
 import { revalidatePath } from "next/cache";
 import {
-  withBrand, listPageForms, setFormPipeline, fetchRecentFormLeads, disconnectMetaPage,
+  withBrand, listPageForms, setFormPipeline, fetchRecentFormLeads, disconnectMetaPage, disconnectMetaPages, connectStagedPages,
   LeadAdsError, MetaError, type MetaFormRow,
 } from "@rakancode/core";
 import { database } from "@/lib/db";
@@ -69,4 +69,31 @@ export async function disconnectPageAction(pageRowId: string): Promise<Result> {
     revalidatePath("/sources");
     return { ok: true, message: "Disconnected. Leads from this Page's forms are no longer taken in." };
   } catch (e) { return fail(e, "disconnect page failed"); }
+}
+
+/** Connects only the Pages the person ticked from the list Facebook shared. */
+export async function connectSelectedPagesAction(sessionId: string, pageIds: string[]): Promise<Result> {
+  const x = await ctx();
+  if ("error" in x) return { ok: false, message: x.error! };
+  try {
+    const r = await connectStagedPages(database(), x.c.access, String(sessionId), (Array.isArray(pageIds) ? pageIds : []).slice(0, 200).map(String), x.cfg);
+    revalidatePath("/sources");
+    const done = r.filter((p) => p.outcome === "connected");
+    const skipped = r.length - done.length;
+    if (!done.length) return { ok: false, message: "None of those Pages could be connected. You need to be able to advertise on a Page, and a Page can belong to one workspace only." };
+    return { ok: true, message: `${done.length} Page${done.length === 1 ? "" : "s"} connected${skipped ? `, ${skipped} skipped (no advertiser access, or already in another workspace)` : ""}. Now choose a pipeline for each form.` };
+  } catch (e) { return fail(e, "connect selected pages failed"); }
+}
+
+/** Disconnects the ticked Pages in one go. */
+export async function disconnectPagesAction(pageRowIds: string[]): Promise<Result> {
+  const x = await ctx();
+  if ("error" in x) return { ok: false, message: x.error! };
+  try {
+    const r = await disconnectMetaPages(database(), x.c.access, (Array.isArray(pageRowIds) ? pageRowIds : []).map(String), x.cfg);
+    revalidatePath("/sources");
+    return r.failed
+      ? { ok: false, message: `${r.done} disconnected, ${r.failed} could not be. Try those again.` }
+      : { ok: true, message: `${r.done} Page${r.done === 1 ? "" : "s"} disconnected. Their forms' leads are no longer taken in.` };
+  } catch (e) { return fail(e, "disconnect pages failed"); }
 }
