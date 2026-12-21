@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Reconnect Pages from the picker
+
+- Pages that are already connected can be ticked in the Pages picker ("Connected: tick to refresh") so their Facebook permission and token can be renewed, for example after a permission is added to the login configuration.
+
 ## 2026-12-21 — Brands open on their own address
 
 - A person who works in a brand that has its own web address (e.g. crm-staging.ciyclub.app) and opens the CRM on another address (e.g. crm-staging.rakancode.com) is now sent to the brand's own address. They sign in once there (sign-in is per address). The Master Admin's visits from the Platform console stay on the Rakancode address.

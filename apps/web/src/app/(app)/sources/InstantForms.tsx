@@ -91,18 +91,18 @@ function PageCard({ p, pipelines, ticked, onTick }: { p: PageView; pipelines: { 
   );
 }
 
-const STATE_TEXT: Record<StagedPage["state"], string> = { new: "", connected: "Already connected", elsewhere: "In another workspace", no_access: "No advertiser access" };
+const STATE_TEXT: Record<StagedPage["state"], string> = { new: "", connected: "Connected: tick to refresh", elsewhere: "In another workspace", no_access: "No advertiser access" };
 
 /** The Pages Facebook shared: tick the ones to connect. Nothing is connected until "Connect selected". */
 function Picker({ pick }: { pick: { id: string; pages: StagedPage[] } }) {
-  const usable = pick.pages.filter((p) => p.state === "new");
+  const usable = pick.pages.filter((p) => p.state === "new" || p.state === "connected");
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
   const shown = pick.pages.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const shownUsable = shown.filter((p) => p.state === "new");
+  const shownUsable = shown.filter((p) => p.state === "new" || p.state === "connected");
   const toggle = (id: string, on: boolean) => setTicked((t) => { const n = new Set(t); on ? n.add(id) : n.delete(id); return n; });
   if (done) return <div style={{ padding: "12px 16px", borderTop: "1px solid var(--line)" }}><Note m={msg} /></div>;
   return (
@@ -116,8 +116,8 @@ function Picker({ pick }: { pick: { id: string; pages: StagedPage[] } }) {
       </div>
       <div style={{ maxHeight: 360, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 8 }}>
         {shown.map((p) => (
-          <label key={p.pageId} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 12px", borderTop: "1px solid var(--line)", opacity: p.state === "new" ? 1 : 0.6 }}>
-            <input type="checkbox" disabled={p.state !== "new"} checked={ticked.has(p.pageId) || p.state === "connected"} onChange={(e) => toggle(p.pageId, e.target.checked)} style={{ width: 20, height: 20 }} />
+          <label key={p.pageId} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 12px", borderTop: "1px solid var(--line)", opacity: p.state === "new" || p.state === "connected" ? 1 : 0.6 }}>
+            <input type="checkbox" disabled={p.state !== "new" && p.state !== "connected"} checked={ticked.has(p.pageId)} onChange={(e) => toggle(p.pageId, e.target.checked)} style={{ width: 20, height: 20 }} />
             <span style={{ flex: 1 }}>{p.name || p.pageId}</span>
             <span className="muted" style={{ fontSize: 12 }}>{STATE_TEXT[p.state]}</span>
           </label>
