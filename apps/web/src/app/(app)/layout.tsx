@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { withBrand, waitingHandoffCount } from "@rakancode/core";
 import { requireContext } from "@/lib/context";
 import { database } from "@/lib/db";
+import { appEnv } from "@/lib/env";
 import { Shell } from "@/components/Shell";
 import { BrandColours } from "@/components/BrandColours";
 
@@ -16,6 +19,15 @@ export async function generateMetadata() {
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const c = await requireContext();
+  // White label: someone who works in a brand with its own address (e.g. crm.ciyclub.app) is sent there if they
+  // opened the CRM on another address (e.g. Rakancode's). The Master Admin's visits to a brand stay where they are.
+  if (!c.isMaster && appEnv().ENVIRONMENT !== "local") {
+    const h = await headers();
+    const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").toLowerCase().replace(/:\d+$/, "");
+    const own = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) =>
+      tx.query<{ host: string }>("SELECT host FROM brand_web_addresses WHERE brand_id = $1 ORDER BY host", [c.brand.id])).catch(() => []);
+    if (own.length && !own.some((a) => a.host === host)) redirect(`https://${own[0]!.host}/`);
+  }
   // Hand-offs waiting for someone, on leads this person can see (or was alerted about).
   const waiting = c.menus.handoffs
     ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => waitingHandoffCount(tx, c.access, c.allCountries)).catch(() => 0)

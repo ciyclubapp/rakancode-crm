@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Brands open on their own address
+
+- A person who works in a brand that has its own web address (e.g. crm-staging.ciyclub.app) and opens the CRM on another address (e.g. crm-staging.rakancode.com) is now sent to the brand's own address. They sign in once there (sign-in is per address). The Master Admin's visits from the Platform console stay on the Rakancode address.
+
 ## 2026-12-21 — Lead sources in the left menu, menu re-ordered
 
 - "Lead sources" now has its own item in the left menu (and first in the phone "More" list). Order: Mika's Desk, Inbox, Leads, Deals, Lead sources, Hand-offs, Mika Insights, Mika's newsroom, Branch league, Reports, Team & roles, Settings. The phone bar still shows the first four.
