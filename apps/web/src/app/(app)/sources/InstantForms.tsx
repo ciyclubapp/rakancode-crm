@@ -2,6 +2,7 @@
 // Meta Instant Forms (decision 0012): connect the brand's Facebook Pages once, then give each form a
 // pipeline. New submissions then arrive in the CRM within seconds.
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { MetaFormRow, StagedPage } from "@rakancode/core";
 import { listFormsAction, setFormPipelineAction, fetchRecentAction, disconnectPageAction, connectSelectedPagesAction, disconnectPagesAction } from "./instantFormActions";
 
@@ -101,6 +102,7 @@ function Picker({ pick }: { pick: { id: string; pages: StagedPage[] } }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
+  const router = useRouter();
   const shown = pick.pages.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
   const shownUsable = shown.filter((p) => p.state === "new" || p.state === "connected");
   const toggle = (id: string, on: boolean) => setTicked((t) => { const n = new Set(t); on ? n.add(id) : n.delete(id); return n; });
@@ -126,7 +128,7 @@ function Picker({ pick }: { pick: { id: string; pages: StagedPage[] } }) {
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <button type="button" className="btn primary" disabled={pending || ticked.size === 0}
-          onClick={() => start(async () => { const r = await connectSelectedPagesAction(pick.id, [...ticked]); setMsg({ ok: r.ok, text: r.message ?? "" }); if (r.ok) setDone(true); })}>
+          onClick={() => start(async () => { const r = await connectSelectedPagesAction(pick.id, [...ticked]); setMsg({ ok: r.ok, text: r.message ?? "" }); if (r.ok) { setDone(true); router.replace("/sources"); } })}>
           {pending ? "Connecting…" : `Connect selected (${ticked.size})`}
         </button>
         <span className="muted" style={{ fontSize: 13 }}>{usable.length} can be connected</span>
