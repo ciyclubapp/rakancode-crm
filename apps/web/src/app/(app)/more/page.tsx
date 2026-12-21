@@ -4,8 +4,8 @@ import { signOut } from "@/app/actions";
 import { ThemePicker } from "@/components/ThemePicker";
 
 const LABELS: Record<string, [string, string]> = {
-  handoffs: ["/handoffs", "Hand-offs"], league: ["/league", "Branch league"], insights: ["/insights", "Mika Insights"], newsroom: ["/newsroom", "Mika's newsroom"],
-  sequences: ["/sequences", "Sequences"], sources: ["/sources", "Lead sources"], reports: ["/reports", "Reports"],
+  sources: ["/sources", "Lead sources"], handoffs: ["/handoffs", "Hand-offs"], insights: ["/insights", "Mika Insights"], newsroom: ["/newsroom", "Mika's newsroom"],
+  league: ["/league", "Branch league"], sequences: ["/sequences", "Sequences"], reports: ["/reports", "Reports"],
   team: ["/team", "Team & roles"], settings: ["/settings", "Settings"],
 };
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Lead sources in the left menu, menu re-ordered
+
+- "Lead sources" now has its own item in the left menu (and first in the phone "More" list). Order: Mika's Desk, Inbox, Leads, Deals, Lead sources, Hand-offs, Mika Insights, Mika's newsroom, Branch league, Reports, Team & roles, Settings. The phone bar still shows the first four.
+
 ## 2026-12-21 — Lead sources can be edited
 
 - Lead sources → **Edit** on each source: change its name and its info/website note; website forms can also change their pipeline. The key and secret link stay the same. Each change is audited. Re-mapping an Instant Form no longer resets a name you edited.
