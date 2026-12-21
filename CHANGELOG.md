@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — One person, several pipelines for a role
+
+- Team → a person's roles: where a role applies is now a set of tick boxes (Whole brand, each pipeline, each country, and "Specific branches…"), so one person can be Sales for Leads + Licensing (B2B) + Parents (B2C) at once. Previously only one could be chosen. A warning shows when nothing is ticked. No database change: a role was already stored once per place it applies.
+
 ## 2026-12-21 — Reconnect Pages from the picker
 
 - Pages that are already connected can be ticked in the Pages picker ("Connected: tick to refresh") so their Facebook permission and token can be renewed, for example after a permission is added to the login configuration.

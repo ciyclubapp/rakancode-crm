@@ -14,10 +14,14 @@ export function RolePicker({ data, selected = [] }: { data: PickerData; selected
   const initial = new Map<string, string[]>();
   for (const s of selected) initial.set(s.role, [...(initial.get(s.role) ?? []), s.scope_type === "brand" ? "brand" : `${s.scope_type}:${s.scope_id}`]);
   const [on, setOn] = useState<Record<string, boolean>>(Object.fromEntries(data.roles.map((r) => [r.id, initial.has(r.id)])));
-  // Where each role applies: "brand", "pipeline:..", "country:.." or "branches" (then the ticked branches).
-  const [where, setWhere] = useState<Record<string, string>>(Object.fromEntries(data.roles.map((r) => {
+  // Where each role applies: any number of "brand" / "pipeline:.." / "country:.." choices, and/or specific branches.
+  const [picked, setPicked] = useState<Record<string, string[]>>(Object.fromEntries(data.roles.map((r) => {
+    const cur = (initial.get(r.id) ?? []).filter((v) => !v.startsWith("unit:"));
+    return [r.id, BRANCH_ROLES.has(r.id) || data.branchOnly ? [] : cur.length || (initial.get(r.id) ?? []).length ? cur : ["brand"]];
+  })));
+  const [withBranches, setWithBranches] = useState<Record<string, boolean>>(Object.fromEntries(data.roles.map((r) => {
     const cur = initial.get(r.id) ?? [];
-    return [r.id, BRANCH_ROLES.has(r.id) || data.branchOnly || cur.some((v) => v.startsWith("unit:")) ? "branches" : cur[0] ?? "brand"];
+    return [r.id, BRANCH_ROLES.has(r.id) || data.branchOnly || cur.some((v) => v.startsWith("unit:"))];
   })));
   const [branches, setBranches] = useState<Record<string, string[]>>(Object.fromEntries(data.roles.map((r) => [r.id, (initial.get(r.id) ?? []).filter((v) => v.startsWith("unit:"))])));
 
@@ -38,7 +42,7 @@ export function RolePicker({ data, selected = [] }: { data: PickerData; selected
         const noBranches = !data.branchScopes.length;
         const unavailable = (branchRole || data.branchOnly) && noBranches;
         const choices = data.branchOnly ? [] : branchRole ? [] : data.scopes;
-        const showBranches = on[r.id] && where[r.id] === "branches" && !unavailable;
+        const showBranches = on[r.id] && withBranches[r.id] && !unavailable;
         return (
           <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 8, opacity: unavailable ? 0.55 : 1 }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -49,14 +53,30 @@ export function RolePicker({ data, selected = [] }: { data: PickerData; selected
                   <span className="muted" style={{ display: "block", fontSize: 13 }}>{unavailable ? (data.level < 3 ? "Needs the Network package (branches)." : "Add a branch first in Settings → Branches.") : r.description}</span>
                 </span>
               </label>
-              {on[r.id] && !unavailable && choices.length + (noBranches ? 0 : 1) > 1 ? (
-                <select aria-label={`Where ${r.name} applies`} value={where[r.id]} onChange={(e) => setWhere({ ...where, [r.id]: e.target.value })} style={field}>
-                  {choices.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  {!noBranches ? <option value="branches">Branches…</option> : null}
-                </select>
-              ) : null}
             </div>
-            {on[r.id] && !unavailable && where[r.id] !== "branches" ? <input type="hidden" name={`scope_${r.id}`} value={where[r.id] === "branches" ? "brand" : where[r.id]} /> : null}
+            {on[r.id] && !unavailable ? (
+              <div role="group" aria-label={`Where ${r.name} applies`} style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", paddingLeft: 26 }}>
+                {choices.length ? <span className="muted" style={{ fontSize: 13, width: "100%" }}>Applies to (tick one or more):</span> : null}
+                {choices.map((o) => {
+                  const checked = picked[r.id]?.includes(o.value) ?? false;
+                  return (
+                    <label key={o.value} style={{ display: "inline-flex", gap: 6, alignItems: "center", minHeight: 32, fontSize: 14 }}>
+                      <input type="checkbox" checked={checked}
+                        onChange={(e) => setPicked({ ...picked, [r.id]: e.target.checked ? [...(picked[r.id] ?? []), o.value] : (picked[r.id] ?? []).filter((x) => x !== o.value) })} />
+                      {o.label}
+                    </label>
+                  );
+                })}
+                {!branchRole && !data.branchOnly && !noBranches ? (
+                  <label style={{ display: "inline-flex", gap: 6, alignItems: "center", minHeight: 32, fontSize: 14 }}>
+                    <input type="checkbox" checked={!!withBranches[r.id]} onChange={(e) => setWithBranches({ ...withBranches, [r.id]: e.target.checked })} />
+                    Specific branches…
+                  </label>
+                ) : null}
+                {(picked[r.id] ?? []).map((v) => <input key={v} type="hidden" name={`scope_${r.id}`} value={v} />)}
+                {choices.length && !(picked[r.id]?.length) && !withBranches[r.id] ? <span className="error" style={{ fontSize: 13, width: "100%" }}>Tick where this role applies.</span> : null}
+              </div>
+            ) : null}
             {showBranches ? (
               <div role="group" aria-label={`${r.name} in these branches`} style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", paddingLeft: 26 }}>
                 {data.branchScopes.map((b) => {
