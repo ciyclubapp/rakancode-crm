@@ -226,17 +226,27 @@ export interface IntakeResult { leadId: string; outcome: "created" | "merged" }
 
 export class IntakeRejected extends Error {}
 
-/** Picks the person: someone with the role in that branch or country (or brand-wide), with the fewest open leads; else the brand owner. */
-async function chooseOwner(tx: Tx, brandId: string, role: string | null, country: string, unitId: string | null): Promise<string | null> {
+/**
+ * Picks the person: the pipeline's "New leads go to" person (not for branch leads); else someone with the role for that
+ * branch, pipeline, country or the whole brand (narrowest first, then fewest open leads); else the brand owner.
+ */
+async function chooseOwner(tx: Tx, brandId: string, role: string | null, country: string, unitId: string | null, pipelineId: string): Promise<string | null> {
+  if (!unitId) {
+    const named = await tx.query<{ id: string }>(
+      `SELECT m.id FROM pipelines p JOIN memberships m ON m.id = p.lead_owner_id AND m.brand_id = p.brand_id
+        WHERE p.brand_id = $1 AND p.id = $2 AND m.active AND m.available_for_leads AND (m.ends_on IS NULL OR m.ends_on >= current_date)`, [brandId, pipelineId]);
+    if (named[0]) return named[0].id;
+  }
   if (role) {
     const r = await tx.query<{ id: string }>(
       `SELECT m.id FROM memberships m
          JOIN role_assignments a ON a.membership_id = m.id AND a.role_id = $2 AND a.ended_at IS NULL AND (a.ends_on IS NULL OR a.ends_on >= current_date)
         WHERE m.brand_id = $1 AND m.active AND m.available_for_leads AND (m.ends_on IS NULL OR m.ends_on >= current_date)
-          AND (a.scope_type = 'brand' OR (a.scope_type = 'country' AND a.scope_id = $3) OR (a.scope_type = 'unit' AND a.scope_id = $4))
-        ORDER BY (a.scope_type = 'unit') DESC, (a.scope_type = 'country') DESC,
+          AND (a.scope_type = 'brand' OR (a.scope_type = 'country' AND a.scope_id = $3) OR (a.scope_type = 'unit' AND a.scope_id = $4)
+               OR (a.scope_type = 'pipeline' AND a.scope_id = $5))
+        ORDER BY (a.scope_type = 'unit') DESC, (a.scope_type = 'pipeline') DESC, (a.scope_type = 'country') DESC,
                  (SELECT count(*) FROM leads l WHERE l.brand_id = $1 AND l.owner_membership_id = m.id AND l.outcome = 'open'), m.created_at
-        LIMIT 1`, [brandId, role, country, unitId ?? ""]);
+        LIMIT 1`, [brandId, role, country, unitId ?? "", pipelineId]);
     if (r[0]) return r[0].id;
   }
   const owner = await tx.query<{ id: string }>("SELECT id FROM memberships WHERE brand_id = $1 AND is_owner AND active ORDER BY created_at LIMIT 1", [brandId]);
@@ -310,7 +320,7 @@ export async function intakeLead(tx: Tx, brandId: string, input: IncomingLead, a
   const first = (await tx.query<{ id: string; owner_role: string | null }>(
     "SELECT id, owner_role FROM stages WHERE pipeline_id = $1 ORDER BY position LIMIT 1", [src.pipeline_id]))[0];
   if (!first) throw new IntakeRejected("The pipeline has no stages");
-  const owner = await chooseOwner(tx, brandId, src.owner_role ?? first.owner_role, country.code, src.unit_id);
+  const owner = await chooseOwner(tx, brandId, src.owner_role ?? first.owner_role, country.code, src.unit_id, src.pipeline_id);
   const id = crypto.randomUUID();
   await tx.query(
     `INSERT INTO leads (id, brand_id, pipeline_id, stage_id, country_code, unit_id, owner_membership_id, source_id, name, phone, email, fields, whatsapp_user_id, whatsapp_username)
@@ -378,16 +388,39 @@ export async function setLeadField(tx: Tx, brandId: string, leadId: string, key:
 
 /** Hands someone's open leads to colleagues by the usual routing (used when a person leaves). */
 export async function reassignOpenLeads(tx: Tx, brandId: string, fromMembershipId: string, actor: Actor): Promise<number> {
-  const open = await tx.query<{ id: string; country_code: string; unit_id: string | null; owner_role: string | null; source_role: string | null }>(
-    `SELECT l.id, l.country_code, l.unit_id, s.owner_role, src.owner_role AS source_role
+  const open = await tx.query<{ id: string; country_code: string; unit_id: string | null; owner_role: string | null; source_role: string | null; pipeline_id: string }>(
+    `SELECT l.id, l.pipeline_id, l.country_code, l.unit_id, s.owner_role, src.owner_role AS source_role
        FROM leads l JOIN stages s ON s.id = l.stage_id LEFT JOIN lead_sources src ON src.id = l.source_id
       WHERE l.brand_id = $1 AND l.owner_membership_id = $2 AND l.outcome = 'open' FOR UPDATE OF l`, [brandId, fromMembershipId]);
   for (const l of open) {
-    const to = await chooseOwner(tx, brandId, l.source_role ?? l.owner_role, l.country_code, l.unit_id);
+    const to = await chooseOwner(tx, brandId, l.source_role ?? l.owner_role, l.country_code, l.unit_id, l.pipeline_id);
     await tx.query("UPDATE leads SET owner_membership_id = $3, updated_at = now() WHERE brand_id = $1 AND id = $2", [brandId, l.id, to]);
     await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'owner', $3, $4, $5::text::jsonb)",
       [brandId, l.id, actor.type, actor.id ?? null, JSON.stringify({ from: fromMembershipId, to, reason: "left the team" })]);
     await audit(tx, brandId, actor, { entity: "lead", entityId: l.id, action: "reassign", field: "owner_membership_id", oldValue: fromMembershipId, newValue: to });
   }
   return open.length;
+}
+
+// ---------- "New leads go to" ----------
+
+export interface PipelineOwner { id: string; key: string; name: string; lead_owner_id: string | null }
+
+/** Each pipeline with its "New leads go to" person, and the people who can be chosen. */
+export async function leadOwnerSettings(tx: Tx, brandId: string): Promise<{ pipelines: PipelineOwner[]; people: { id: string; name: string }[] }> {
+  const pipelines = await tx.query<PipelineOwner>("SELECT id, key, name, lead_owner_id FROM pipelines WHERE brand_id = $1 AND active ORDER BY position", [brandId]);
+  const people = await tx.query<{ id: string; name: string }>(
+    `SELECT m.id, coalesce(m.full_name, u.name) AS name FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.brand_id = $1 AND m.active AND (m.ends_on IS NULL OR m.ends_on >= current_date) ORDER BY 2`, [brandId]);
+  return { pipelines, people };
+}
+
+/** Sets or clears the person new leads of a pipeline go to. The caller checks permission. Existing leads don't move. */
+export async function setLeadOwner(tx: Tx, brandId: string, pipelineId: string, membershipId: string | null, actor: Actor): Promise<void> {
+  const p = (await tx.query<{ lead_owner_id: string | null }>("SELECT lead_owner_id FROM pipelines WHERE brand_id = $1 AND id = $2 AND active FOR UPDATE", [brandId, pipelineId]))[0];
+  if (!p) throw new Error("Unknown pipeline.");
+  if (membershipId && !(await tx.query("SELECT 1 FROM memberships WHERE brand_id = $1 AND id = $2 AND active", [brandId, membershipId]))[0]) throw new Error("That person isn't in the team.");
+  if (p.lead_owner_id === membershipId) return;
+  await tx.query("UPDATE pipelines SET lead_owner_id = $3 WHERE brand_id = $1 AND id = $2", [brandId, pipelineId, membershipId]);
+  await audit(tx, brandId, actor, { entity: "pipeline", entityId: pipelineId, action: "lead_owner", field: "lead_owner_id", oldValue: p.lead_owner_id, newValue: membershipId });
 }

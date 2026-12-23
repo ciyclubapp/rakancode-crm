@@ -136,6 +136,7 @@ export const platformAccessLog = pgTable("platform_access_log", {
 export const pipelines = pgTable("pipelines", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), key: text("key").notNull(), name: text("name").notNull(),
   position: integer("position").notNull(), active: boolean("active").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  leadOwnerId: uuid("lead_owner_id"),
 });
 export const stages = pgTable("stages", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), pipelineId: uuid("pipeline_id").notNull(), key: text("key").notNull(),

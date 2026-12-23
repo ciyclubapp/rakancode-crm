@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — New leads go to a chosen person
+
+- Settings → **New leads go to**: pick one person per pipeline, or keep "Shared by role". Branch leads still go to the branch, and someone marked unavailable is skipped. Existing leads don't move. Audited (migration 0037).
+- Fixed: a role given for one pipeline now counts when new leads are shared out. Before, only whole-brand, country and branch roles did, so pipeline-only Sales never received new leads.
+
 ## 2026-12-23 — Faster pages: the app runs next to the database (staging)
 
 - The staging Worker now has a placement hint for `aws:ap-southeast-1` (where Neon is), so database round trips are short wherever the visitor is. Scheduled jobs are not placed by this setting. Live needs the same setting when it is set up.
