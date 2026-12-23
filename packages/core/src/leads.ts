@@ -360,13 +360,14 @@ export async function moveStage(tx: Tx, brandId: string, leadId: string, stageKe
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "stage", field: "stage_id", oldValue: lead.stage_id, newValue: to.id });
 }
 
-export async function addNote(tx: Tx, brandId: string, leadId: string, text: string, actor: Actor): Promise<void> {
+/** `auto`: the CRM wrote it while a person did something else, so it isn't a follow-up of theirs (lead colours). */
+export async function addNote(tx: Tx, brandId: string, leadId: string, text: string, actor: Actor, auto = false): Promise<void> {
   const t = text.trim();
   if (!t) return;
   const r = await tx.query<{ id: string }>("UPDATE leads SET last_activity_at = now() WHERE brand_id = $1 AND id = $2 RETURNING id", [brandId, leadId]);
   if (!r[0]) throw new Error("Lead not found");
   await tx.query("INSERT INTO lead_events (brand_id, lead_id, kind, actor_type, actor_id, data) VALUES ($1, $2, 'note', $3, $4, $5::text::jsonb)",
-    [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ text: t.slice(0, 4000) })]);
+    [brandId, leadId, actor.type, actor.id ?? null, JSON.stringify({ text: t.slice(0, 4000), ...(auto ? { auto: true } : {}) })]);
   await audit(tx, brandId, actor, { entity: "lead", entityId: leadId, action: "note" });
 }
 

@@ -1,6 +1,6 @@
 // Drizzle table definitions, for typed queries. The SQL files in migrations/ are the source of truth
 // (they also hold the row-level security policies); keep the two in step.
-import { pgTable, pgSchema, text, uuid, integer, jsonb, timestamp, boolean, date, bigserial, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, pgSchema, text, uuid, integer, smallint, jsonb, timestamp, boolean, date, bigserial, primaryKey } from "drizzle-orm/pg-core";
 
 export const packages = pgTable("packages", {
   id: text("id").primaryKey(),
@@ -39,6 +39,8 @@ export const brands = pgTable("brands", {
   webAddress: text("web_address"),
   headCountry: text("head_country"),
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  leadLateHours: smallint("lead_late_hours").notNull().default(3), workStart: smallint("work_start").notNull().default(570), workEnd: smallint("work_end").notNull().default(1050),
+  workDays: smallint("work_days").array().notNull().default([1, 2, 3, 4, 5]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -162,6 +164,7 @@ export const metaPages = pgTable("meta_pages", {
   connectedAt: timestamp("connected_at", { withTimezone: true }).notNull(), lastLeadAt: timestamp("last_lead_at", { withTimezone: true }),
 });
 // Pages Facebook shared, waiting (sealed) for the person to choose which to connect (0036).
+export const brandHolidays = pgTable("brand_holidays", { brandId: uuid("brand_id").notNull(), day: date("day").notNull(), name: text("name").notNull() });
 export const metaConnectSessions = pgTable("meta_connect_sessions", {
   id: uuid("id").primaryKey(), brandId: uuid("brand_id").notNull(), userId: uuid("user_id").notNull(), payloadCipher: text("payload_cipher").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

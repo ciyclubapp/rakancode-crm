@@ -1,11 +1,12 @@
 // Settings: the brand's own look (white label) and its pipelines. Adding a pipeline counts against the package.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit, getHandoffSettings, firstContactSettings, leadOwnerSettings } from "@rakancode/core";
+import { withBrand, addPipeline, PIPELINE_TEMPLATES, LimitReached, getBrandLook, updateBrandLook, BrandLookError, brandImageUrl, listBranches, saveBranch, BranchError, packageLevel, suspendBranch, resumeBranch, deleteBranch, getMikaInstructions, getMikaChatLimit, getHandoffSettings, firstContactSettings, leadOwnerSettings, getLeadClock } from "@rakancode/core";
 import { MikaInstructions } from "./MikaInstructions";
 import { MikaChatLimit } from "./MikaChatLimit";
 import { FirstContact } from "./FirstContact";
 import { LeadOwners } from "./LeadOwners";
+import { LeadColours } from "./LeadColours";
 import { HandoffSettings } from "./HandoffSettings";
 import { WhatsAppNumbers } from "./WhatsAppNumbers";
 import { embeddedSignupSettings } from "@/lib/whatsapp";
@@ -116,7 +117,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const mikaOn = c.packageFeatures.includes("ai_replies");
   const mika = mikaOn ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({ ...(await getMikaInstructions(tx, c.brand.id)), chatLimit: await getMikaChatLimit(tx, c.brand.id), firstContact: await firstContactSettings(tx, c.brand.id) })) : null;
   const handoff = c.menus.handoffs ? await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => getHandoffSettings(tx, c.brand.id)) : null;
-  const routing = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, (tx) => leadOwnerSettings(tx, c.brand.id));
+  const routing = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => ({ ...(await leadOwnerSettings(tx, c.brand.id)), clock: await getLeadClock(tx, c.brand.id) }));
   const have = new Set(pipelines.map((p) => p.key));
   const templates = Object.entries(PIPELINE_TEMPLATES).filter(([, t]) => !have.has(t.key));
   return (
@@ -153,6 +154,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <summary><span className="set-title">New leads go to</span><span className="set-sub">One person per pipeline, or shared by role</span></summary>
         <div className="set-body">
           <LeadOwners pipelines={routing.pipelines} people={routing.people} canEdit={allowed(c, "settings.manage") && !c.readOnly} />
+        </div>
+      </details>
+      <details className="set" name="settings" open={open === "colours"}>
+        <summary><span className="set-title">Lead colours</span><span className="set-sub">Working hours, public holidays, and when a lead is late</span></summary>
+        <div className="set-body">
+          <LeadColours clock={routing.clock} canEdit={allowed(c, "settings.manage") && !c.readOnly} />
         </div>
       </details>
       <details className="set" name="settings" open={open === "branches"}>

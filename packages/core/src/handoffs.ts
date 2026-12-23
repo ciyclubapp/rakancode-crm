@@ -120,7 +120,7 @@ async function startBranchHandoff(tx: Tx, brandId: string, leadId: string, unitI
      VALUES ($1, $2, 'branch', $3, $4, $5, $6, $7, now() + make_interval(mins => $8)) RETURNING id`,
     [brandId, leadId, unitId, opts.fromUnit, opts.by, opts.reason.slice(0, 300), opts.attempt, minutes]))[0]!.id;
   const unit = (await tx.query<{ name: string }>("SELECT name FROM units WHERE id = $1", [unitId]))[0]!;
-  await addNote(tx, brandId, leadId, `Handed to ${unit.name}${opts.reason ? `: ${opts.reason}` : ""}. They have ${minutes} minutes to take it.`, opts.actor);
+  await addNote(tx, brandId, leadId, `Handed to ${unit.name}${opts.reason ? `: ${opts.reason}` : ""}. They have ${minutes} minutes to take it.`, opts.actor, true);
   await audit(tx, brandId, opts.actor, { entity: "handoff", entityId: id, action: "open", newValue: { kind: "branch", lead_id: leadId, unit_id: unitId, attempt: opts.attempt, minutes } });
   const lead = (await leadInfo(tx, brandId, leadId))!;
   return { brandId, handoffId: id, kind: "branch", leadId, leadName: lead.name, reason: opts.reason, unitName: unit.name, minutes,
@@ -329,13 +329,13 @@ export async function giveLead(tx: Tx, access: AccessContext, allCountries: stri
     if (!stage) throw new HandoffError("That pipeline has no stages.");
     const from = (await tx.query<{ name: string }>("SELECT name FROM pipelines WHERE id = $1", [lead.pipeline_id]))[0]!.name;
     await tx.query("UPDATE leads SET pipeline_id = $3, stage_id = $4, updated_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, leadId, choice.moveTo.id, stage.id]);
-    await addNote(tx, access.brandId, leadId, `Moved from ${from} to ${choice.moveTo.name}.`, actor);
+    await addNote(tx, access.brandId, leadId, `Moved from ${from} to ${choice.moveTo.name}.`, actor, true);
     await audit(tx, access.brandId, actor, { entity: "lead", entityId: leadId, action: "move_pipeline", field: "pipeline_id", oldValue: lead.pipeline_id, newValue: choice.moveTo.id });
   }
   const before = (await tx.query<{ o: string | null }>("SELECT owner_membership_id AS o FROM leads WHERE id = $1", [leadId]))[0]?.o ?? null;
   await tx.query("UPDATE leads SET owner_membership_id = $3, updated_at = now(), last_activity_at = now() WHERE brand_id = $1 AND id = $2", [access.brandId, leadId, membershipId]);
   const me = (await tx.query<{ name: string }>("SELECT coalesce(m.full_name, u.name) AS name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.id = $1", [access.membershipId]))[0]?.name ?? "Someone";
-  await addNote(tx, access.brandId, leadId, `${me} gave this lead to ${choice.name}${note.trim() ? `: ${note.trim()}` : ""}.`, actor);
+  await addNote(tx, access.brandId, leadId, `${me} gave this lead to ${choice.name}${note.trim() ? `: ${note.trim()}` : ""}.`, actor, true);
   await audit(tx, access.brandId, actor, { entity: "lead", entityId: leadId, action: "give", field: "owner_membership_id", oldValue: before, newValue: membershipId });
   // An open hand-off now waits for them; otherwise one is opened so it shows in their queue.
   const open = (await tx.query<{ id: string }>(

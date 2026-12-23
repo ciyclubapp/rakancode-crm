@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 — Lead colours, and leads by person
+
+- Every lead now has one of six colours, worked out by the CRM: late (red), action needed (yellow), new (blue), actively following up (green), win (turquoise), not success (black). Tags show "With Mika", "Mika handed over" and "KIV". Decision 0014.
+- Leads → **By person**: all leads under each owner, most urgent first, with filters per colour and for Mika. The normal list shows the colours too and is sorted by urgency. Team & roles shows a bar per person.
+- Settings → **Lead colours**: hours before a lead is late, working hours and days, public holidays (migration 0038).
+
 ## 2026-12-23 — Mika leaves the team's own numbers alone
 
 - A WhatsApp message from the mobile of someone in the team (for example a reply to a hand-off alert) still shows in the Inbox, but creates no lead and Mika doesn't answer it. A chat set to "Attend this chat" is still answered, so Mika can be tested from a team phone.

@@ -1,11 +1,13 @@
-// Leads: one pipeline at a time, filtered by stage, searchable; phone first.
-import { withBrand, listLeads } from "@rakancode/core";
+// Leads: one pipeline at a time, filtered by stage, searchable; phone first. Or every pipeline, by person.
+import { withBrand, listLeads, leadStatuses, LEAD_COLOUR_ORDER, type LeadRow } from "@rakancode/core";
+import { LEAD_STATUS, LeadDot, LeadTagChip } from "@/components/LeadStatus";
+import { ByPerson, type PersonLeads } from "./ByPerson";
 import { database } from "@/lib/db";
 import { requireContext, allowed, allowedAnywhere } from "@/lib/context";
 import { addLeadAction } from "./actions";
 import { ImportForm } from "./ImportForm";
 
-type Search = Promise<{ pipeline?: string; stage?: string; q?: string; mine?: string; show?: string; kiv?: string; error?: string }>;
+type Search = Promise<{ pipeline?: string; stage?: string; q?: string; mine?: string; show?: string; kiv?: string; error?: string; view?: string; person?: string }>;
 
 function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -19,19 +21,73 @@ function phoneLabel(p: string | null): string {
   return p ? `+${p}` : "";
 }
 
+const leadLabel = (l: LeadRow) => l.name || phoneLabel(l.phone) || l.email || (l.whatsapp_username ? `@${l.whatsapp_username}` : "WhatsApp user");
+const MOST = 2000;
+
+function Views({ view }: { view: "list" | "person" }) {
+  return (
+    <nav className="seg" aria-label="How to show leads">
+      <a href="/leads" aria-current={view === "list" ? "page" : undefined}>List</a>
+      <a href="/leads?view=person" aria-current={view === "person" ? "page" : undefined}>By person</a>
+    </nav>
+  );
+}
+
+/** Every lead this person may see, under its owner. Their own come first, then whoever has most late, then most waiting. */
+async function PersonView({ person }: { person: string | null }) {
+  const c = await requireContext();
+  const { rows, people } = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
+    const rows = await listLeads(tx, c.access, c.allCountries, { outcome: "recent", limit: MOST });
+    const status = await leadStatuses(tx, c.brand.id, rows.map((l) => l.id));
+    const members = await tx.query<{ id: string; photo: string | null; roles: string | null }>(
+      `SELECT m.id, m.photo, CASE WHEN m.is_owner THEN 'Owner' ELSE (SELECT string_agg(DISTINCT coalesce(rl.label, r.name), ', ') FROM role_assignments a JOIN roles r ON r.id = a.role_id
+                LEFT JOIN role_labels rl ON rl.brand_id = a.brand_id AND rl.role_id = a.role_id WHERE a.membership_id = m.id AND a.ended_at IS NULL) END AS roles
+         FROM memberships m WHERE m.brand_id = $1`, [c.brand.id]);
+    const about = new Map(members.map((m) => [m.id, m]));
+    const groups = new Map<string, PersonLeads>();
+    for (const l of rows) {
+      const s = status.get(l.id);
+      if (!s) continue;
+      const id = l.owner_membership_id ?? "nobody";
+      if (!groups.has(id)) groups.set(id, { id, name: l.owner_name ?? "Nobody yet", note: l.owner_membership_id ? about.get(id)?.roles ?? "" : "These leads have no owner", photo: about.get(id)?.photo ?? null, leads: [] });
+      groups.get(id)!.leads.push({ id: l.id, name: leadLabel(l), stage: `${l.stage_name} · ${l.pipeline_name}`, ...s });
+    }
+    const n = (p: PersonLeads, colour: string) => p.leads.filter((l) => l.colour === colour).length;
+    const mine = (p: PersonLeads) => (p.id === c.access.membershipId ? 1 : 0);
+    const people = [...groups.values()].sort((a, b) => mine(b) - mine(a) || n(b, "late") - n(a, "late") || n(b, "act") - n(a, "act") || a.name.localeCompare(b.name));
+    for (const p of people) p.leads.sort((a, b) => LEAD_COLOUR_ORDER.indexOf(a.colour) - LEAD_COLOUR_ORDER.indexOf(b.colour));
+    return { rows, people };
+  });
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 1100 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <h1 style={{ margin: 0, fontSize: 24, flex: 1 }}>Leads</h1>
+        <Views view="person" />
+      </div>
+      <ByPerson people={people} only={person && people.some((p) => p.id === person) ? person : null} />
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Won and lost leads stay here for 30 days.{rows.length === MOST ? ` Showing the ${MOST} most recent leads.` : ""}</p>
+    </div>
+  );
+}
+
 export default async function Leads({ searchParams }: { searchParams: Search }) {
   const q = await searchParams;
+  if (q.view === "person") return <PersonView person={q.person ?? null} />;
   const c = await requireContext();
   const data = await withBrand(database(), { brandId: c.brand.id, userId: c.user.id }, async (tx) => {
     const pipelines = await tx.query<{ id: string; key: string; name: string }>("SELECT id, key, name FROM pipelines WHERE active ORDER BY position");
     const current = pipelines.find((p) => p.key === q.pipeline) ?? pipelines[0];
-    if (!current) return { pipelines, current: null, stages: [], leads: [], counts: new Map<string, number>() };
+    if (!current) return { pipelines, current: null, stages: [], leads: [], counts: new Map<string, number>(), status: new Map() as Awaited<ReturnType<typeof leadStatuses>> };
     const stages = await tx.query<{ key: string; name: string; outcome: string }>("SELECT key, name, outcome FROM stages WHERE pipeline_id = $1 ORDER BY position", [current.id]);
     const all = await listLeads(tx, c.access, c.allCountries, { pipelineKey: current.key, mine: q.mine === "1", kiv: q.kiv === "1", search: q.q, outcome: q.show === "closed" ? "all" : undefined, limit: 500 });
     const counts = new Map<string, number>();
     for (const l of all) counts.set(l.stage_key, (counts.get(l.stage_key) ?? 0) + 1);
-    const leads = q.stage ? all.filter((l) => l.stage_key === q.stage) : all;
-    return { pipelines, current, stages, leads, counts };
+    const leads = q.stage ? all.filter((l) => l.stage_key === q.stage) : [...all];
+    const status = await leadStatuses(tx, c.brand.id, leads.map((l) => l.id));
+    // Most urgent first; within a colour, the latest activity first (as they came).
+    const rank = (l: LeadRow) => LEAD_COLOUR_ORDER.indexOf(status.get(l.id)?.colour ?? "lost");
+    leads.sort((a, b) => rank(a) - rank(b));
+    return { pipelines, current, stages, leads, counts, status };
   });
   const link = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -49,6 +105,7 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 1100 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <h1 style={{ margin: 0, fontSize: 24, flex: 1 }}>Leads</h1>
+        <Views view="list" />
         {canAdd && data.current ? (
           <details>
             <summary className="btn primary" style={{ display: "inline-flex", alignItems: "center", listStyle: "none", cursor: "pointer" }}>+ Add lead</summary>
@@ -95,16 +152,23 @@ export default async function Leads({ searchParams }: { searchParams: Search }) 
           <p className="muted" style={{ padding: 18, margin: 0 }}>
             {data.current ? "No leads here yet. They appear as soon as a form, an import or a person adds one." : "No pipelines yet."}
           </p>
-        ) : data.leads.map((l) => (
-          <a key={l.id} href={`/leads/${l.id}`} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 12px", padding: "12px 16px", borderBottom: "1px solid var(--line)", color: "var(--text)", textDecoration: "none" }}>
-            <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name || phoneLabel(l.phone) || l.email || (l.whatsapp_username ? `@${l.whatsapp_username}` : "WhatsApp user")}</span>
-            <span className="muted" style={{ fontSize: 13 }}>{ago(l.last_activity_at)}</span>
-            <span className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {l.kiv_at ? "KIV · " : ""}{l.stage_name} · {l.owner_name ?? "Nobody yet"}{l.source_name ? ` · ${l.source_name}` : ""}
-            </span>
-            <span className="muted" style={{ fontSize: 13 }}>{l.country_code}</span>
-          </a>
-        ))}
+        ) : data.leads.map((l) => {
+          const st = data.status.get(l.id);
+          return (
+            <a key={l.id} href={`/leads/${l.id}`} style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", alignItems: "center", gap: "2px 12px", padding: "12px 16px", borderBottom: "1px solid var(--line)", color: "var(--text)", textDecoration: "none" }}>
+              <span style={{ gridRow: "span 2" }}>{st ? <LeadDot colour={st.colour} size={26} /> : null}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{leadLabel(l)}</span>
+                {st ? <LeadTagChip tag={st.tag} /> : null}
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 600, textAlign: "right" }} title={st?.why}>{st ? LEAD_STATUS[st.colour].label : ""}</span>
+              <span className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {l.stage_name} · {l.owner_name ?? "Nobody yet"}{l.source_name ? ` · ${l.source_name}` : ""}
+              </span>
+              <span className="muted" style={{ fontSize: 13, textAlign: "right" }}>{ago(l.last_activity_at)} · {l.country_code}</span>
+            </a>
+          );
+        })}
       </section>
 
       {allowedAnywhere(c, "leads.import") && data.current ? <ImportForm pipelineKey={data.current.key} pipelineName={data.current.name} /> : null}

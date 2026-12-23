@@ -6,6 +6,7 @@ export * from "./packages";
 export * from "./staffIds";
 export * from "./brands";
 export * from "./leads";
+export * from "./leadColours";
 export * from "./formMapping";
 export * from "./leadQueries";
 export * from "./team";
