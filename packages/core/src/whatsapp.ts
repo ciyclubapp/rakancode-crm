@@ -55,6 +55,14 @@ export interface InboundMessage {
  * Records a message from a contact. Repeated webhooks are harmless (Meta's message id is unique). A
  * contact without an open lead becomes one through the number's source (same merge rules as forms).
  */
+/** Whether these digits are the mobile of someone working in the brand now. */
+export async function isTeamNumber(tx: Tx, brandId: string, phone: string | null): Promise<boolean> {
+  if (!phone) return false;
+  return (await tx.query(
+    "SELECT 1 FROM memberships WHERE brand_id = $1 AND active AND (ends_on IS NULL OR ends_on >= current_date) AND mobile = $2 LIMIT 1",
+    [brandId, phone])).length > 0;
+}
+
 export async function recordInbound(tx: Tx, brandId: string, channelAccountId: string, m: InboundMessage): Promise<{ conversationId: string; leadId: string | null; duplicate: boolean; messageId: string }> {
   const dup = (await tx.query<{ conversation_id: string; id: string }>("SELECT conversation_id, id FROM messages WHERE wa_message_id = $1", [m.waMessageId]))[0];
   if (dup) return { conversationId: dup.conversation_id, leadId: null, duplicate: true, messageId: dup.id };
@@ -82,7 +90,8 @@ export async function recordInbound(tx: Tx, brandId: string, channelAccountId: s
   // A lead to work: the open one, or a new or repeat enquiry through the number's source.
   let leadId = conv.lead_id;
   const open = leadId ? (await tx.query<{ outcome: string }>("SELECT outcome FROM leads WHERE brand_id = $1 AND id = $2", [brandId, leadId]))[0]?.outcome === "open" : false;
-  if (!open && acct.source_id) {
+  // Someone from the team (a reply to a hand-off alert, say) is shown in the Inbox but never becomes a lead.
+  if (!open && acct.source_id && !(await isTeamNumber(tx, brandId, phone))) {
     const r = await intakeLead(tx, brandId, { sourceId: acct.source_id, name: m.profileName ?? "", phone: phone ? `+${phone}` : null,
       whatsappUserId: userId, whatsappUsername: m.username ?? null,
       // Without a phone, the user ID's country code is the best hint of where they are.

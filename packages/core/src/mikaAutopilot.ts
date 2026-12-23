@@ -25,7 +25,7 @@ import {
   assertMikaAllowed, recordAiUsage, MikaUnavailable, getMikaInstructions, leadFacts, factsBlock, instructionsBlock, transcript, brandBasics,
   type ChatLine, type LeadFacts, type MikaInstructions,
 } from "./mika";
-import { markSent, markFailed, ChannelError } from "./whatsapp";
+import { markSent, markFailed, ChannelError, isTeamNumber } from "./whatsapp";
 import { can } from "./access";
 import { openMikaHandoff, type HandoffAlert } from "./handoffs";
 import { leadScope } from "./leadQueries";
@@ -76,6 +76,8 @@ async function check(tx: Tx, brandId: string, conversationId: string, messageId:
   // The chat's own switch (Inbox) wins over the number's switch.
   if (conv.mika_mode === "off") return { skip: "stopped for this lead" };
   if (conv.mika_mode !== "on" && !conv.mika_autopilot) return { skip: "autopilot off" };
+  // Mika doesn't answer the team's own numbers, unless someone set this chat to "Attend this chat" (to test her).
+  if (conv.mika_mode !== "on" && await isTeamNumber(tx, brandId, conv.contact_phone)) return { skip: "a team member's number" };
   if (conv.status !== "active") return { skip: "number paused" };
   if (conv.kind === "whatsapp_linked" && (conv.link_state !== "connected" || !conv.contact_phone)) return { skip: "number not connected" };
   if (!conv.lead_id) return { skip: "no lead" };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 — Mika leaves the team's own numbers alone
+
+- A WhatsApp message from the mobile of someone in the team (for example a reply to a hand-off alert) still shows in the Inbox, but creates no lead and Mika doesn't answer it. A chat set to "Attend this chat" is still answered, so Mika can be tested from a team phone.
+
 ## 2026-12-23 — New leads go to a chosen person
 
 - Settings → **New leads go to**: pick one person per pipeline, or keep "Shared by role". Branch leads still go to the branch, and someone marked unavailable is skipped. Existing leads don't move. Audited (migration 0037).
