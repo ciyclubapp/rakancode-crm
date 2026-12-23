@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 — Faster pages: the app runs next to the database (staging)
+
+- The staging Worker now has a placement hint for `aws:ap-southeast-1` (where Neon is), so database round trips are short wherever the visitor is. Scheduled jobs are not placed by this setting. Live needs the same setting when it is set up.
+
 ## 2026-12-21 — One person, several pipelines for a role
 
 - Team → a person's roles: where a role applies is now a set of tick boxes (Whole brand, each pipeline, each country, and "Specific branches…"), so one person can be Sales for Leads + Licensing (B2B) + Parents (B2C) at once. Previously only one could be chosen. A warning shows when nothing is ticked. No database change: a role was already stored once per place it applies.

@@ -6,6 +6,7 @@ Full version with diagrams: the "Rakancode CRM: architecture and technology" Cla
 
 Browser → Cloudflare Worker (Next.js via OpenNext) → Hyperdrive (connection pool, Singapore) → Neon PostgreSQL (aws-ap-southeast-1).
 Each request makes one small postgres.js client (`apps/web/src/lib/db.ts`) shared by sign-in and app code.
+The Worker has a placement hint for the database's region (`wrangler.jsonc` → `placement`), because a page makes several queries one after another. Cron handlers are not placed.
 
 ## Neon
 

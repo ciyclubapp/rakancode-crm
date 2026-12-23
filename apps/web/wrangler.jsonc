@@ -14,6 +14,9 @@
   "env": {
     "staging": {
       "name": "rakancode-crm-staging",
+      // Run the Worker next to the database (Neon, Singapore): a page makes many queries one after
+      // another, and each would otherwise cross from the visitor's nearest Cloudflare location.
+      "placement": { "region": "aws:ap-southeast-1" },
       "vars": {
         "ENVIRONMENT": "staging",
         "MAIL_FROM": "no-reply@mail.rakancode.com",
